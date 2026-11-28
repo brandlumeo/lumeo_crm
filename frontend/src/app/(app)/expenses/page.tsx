@@ -55,6 +55,7 @@ import {
   useTeam,
 } from "@/lib/queries";
 import { formatINR, formatCompactINR, formatShortDate, formatLongDate, toNumber, cn } from "@/lib/utils";
+import { CURRENCIES } from "@/lib/currency";
 import type { ExpenseClaim } from "@/lib/types";
 
 // ── Category Definitions & Visual Tokens ─────────────────────────────────────
@@ -146,6 +147,12 @@ const PAYMENT_METHODS: { id: ExpenseClaim["payment_method"]; label: string; icon
 export default function ExpensesPage() {
   const { data: user } = useCurrentUser();
   const { data: company } = useCurrentCompany();
+  // Company currency for the Record/Edit Expense popup labels and amount symbols.
+  const formCurrency = (company?.currency || "INR").toUpperCase();
+  const formCurrencySymbol = CURRENCIES.find((c) => c.code === formCurrency)?.symbol ?? formCurrency;
+  // pl-7 fits one character; widen only for longer symbols (A$, د.إ, ...).
+  const formSymbolPadding =
+    formCurrencySymbol.length > 1 ? { paddingLeft: `${1.25 + formCurrencySymbol.length * 0.5}rem` } : undefined;
   const isManager =
     user?.role === "owner" ||
     user?.role === "admin" ||
@@ -551,8 +558,8 @@ export default function ExpensesPage() {
       "Category",
       "Type",
       "Payment Method",
-      "Amount (INR)",
-      "Tax Amount (INR)",
+      `Amount (${formCurrency})`,
+      `Tax Amount (${formCurrency})`,
       "Billable to Client",
       "Linked Deal",
       "Status",
@@ -1456,10 +1463,10 @@ export default function ExpensesPage() {
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div className="flex flex-col gap-1.5">
                   <label className="text-[11px] uppercase tracking-wider font-semibold text-muted">
-                    Total Amount (INR) <span className="text-rose-500">*</span>
+                    Total Amount ({formCurrency}) <span className="text-rose-500">*</span>
                   </label>
                   <div className="relative">
-                    <span className="absolute left-3 top-1/2 -translate-y-1/2 font-mono text-xs text-muted">₹</span>
+                    <span className="absolute left-3 top-1/2 -translate-y-1/2 font-mono text-xs text-muted">{formCurrencySymbol}</span>
                     <input
                       type="number"
                       step="0.01"
@@ -1468,6 +1475,7 @@ export default function ExpensesPage() {
                       value={formAmount}
                       onChange={(e) => setFormAmount(e.target.value)}
                       required
+                      style={formSymbolPadding}
                       className="w-full bg-bone border border-line rounded-lg pl-7 pr-3 py-2 text-xs font-mono font-bold outline-none focus:border-ink"
                     />
                   </div>
@@ -1475,10 +1483,10 @@ export default function ExpensesPage() {
 
                 <div className="flex flex-col gap-1.5">
                   <label className="text-[11px] uppercase tracking-wider font-semibold text-muted">
-                    Tax / GST Amount (INR) <span className="text-muted/60 lowercase font-normal">(optional)</span>
+                    Tax / GST Amount ({formCurrency}) <span className="text-muted/60 lowercase font-normal">(optional)</span>
                   </label>
                   <div className="relative">
-                    <span className="absolute left-3 top-1/2 -translate-y-1/2 font-mono text-xs text-muted">₹</span>
+                    <span className="absolute left-3 top-1/2 -translate-y-1/2 font-mono text-xs text-muted">{formCurrencySymbol}</span>
                     <input
                       type="number"
                       step="0.01"
@@ -1486,6 +1494,7 @@ export default function ExpensesPage() {
                       placeholder="0.00"
                       value={formTaxAmount}
                       onChange={(e) => setFormTaxAmount(e.target.value)}
+                      style={formSymbolPadding}
                       className="w-full bg-bone border border-line rounded-lg pl-7 pr-3 py-2 text-xs font-mono outline-none focus:border-ink"
                     />
                   </div>

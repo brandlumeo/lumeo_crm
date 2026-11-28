@@ -201,7 +201,7 @@ export function ActivityTimeline({
       customer_name: customer?.name || "Customer Name",
       customer_email: customer?.email || "customer@example.com",
       deal_title: deal?.title || "Deal Title",
-      deal_amount: deal?.amount ? formatINR(toNumber(deal.amount)) : "₹0.00",
+      deal_amount: deal?.amount ? formatINR(toNumber(deal.amount)) : formatINR(0),
     };
 
     Object.entries(context).forEach(([key, val]) => {

@@ -4,14 +4,16 @@ import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { 
   Timer, Loader2, CheckCircle, XCircle, Shield, 
-  IndianRupee, Keyboard, BellRing, Clock, MailCheck, Check
+  Keyboard, BellRing, Clock, MailCheck, Check
 } from "lucide-react";
 import { useCurrentCompany, useCurrentUser } from "@/lib/queries";
 import { updateCompany } from "@/lib/api";
 import { cn } from "@/lib/utils";
+import { CurrencyIcon, useBaseCurrency } from "@/components/currency-symbol";
 
 export function TimeLogSettingsForm() {
   const { data: company } = useCurrentCompany();
+  const { code: currencyCode, symbol: currencySymbol } = useBaseCurrency();
   const { data: user } = useCurrentUser();
   const queryClient = useQueryClient();
 
@@ -235,11 +237,11 @@ export function TimeLogSettingsForm() {
             {/* Default Billable Rate */}
             <div className="space-y-2">
               <label className="text-[13.5px] font-semibold text-ink flex items-center gap-2">
-                <IndianRupee className="w-4 h-4 text-muted" /> Default Billable Rate / Hour
+                <CurrencyIcon className="w-4 h-4 text-muted" /> Default Billable Rate / Hour
               </label>
               <div className="relative max-w-sm">
                 <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none">
-                  <span className="text-muted font-medium">₹</span>
+                  <span className="text-muted font-medium">{currencySymbol}</span>
                 </div>
                 <input
                   type="number"
@@ -252,7 +254,7 @@ export function TimeLogSettingsForm() {
                   placeholder="0.00"
                 />
               </div>
-              <p className="text-xs text-muted/80">Default rupee value charged per tracked hour.</p>
+              <p className="text-xs text-muted/80">Default {currencyCode} value charged per tracked hour.</p>
             </div>
 
             {/* Daily report toggle */}

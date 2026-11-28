@@ -17,8 +17,8 @@ import { CheckSquare, Square,
   ChevronDown,
   X,
   PlusCircle,
-  IndianRupee,
 } from "lucide-react";
+import { CurrencyIcon } from "@/components/currency-symbol";
 
 import { DataTable } from "@/components/data-table";
 import { EmptyState } from "@/components/empty-state";
@@ -833,7 +833,7 @@ export default function OrdersPage() {
                           />
                           {/* Rate */}
                           <div className="relative">
-                            <IndianRupee className="w-3 h-3 text-muted absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                            <CurrencyIcon currency={form.currency || baseCurrency} className="w-3 h-3 text-muted absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                             <input
                               type="number"
                               min="0"

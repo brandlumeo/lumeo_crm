@@ -16,6 +16,10 @@ export const CURRENCIES: { code: string; name: string; symbol: string }[] = [
 
 export const CURRENCY_CODES = CURRENCIES.map((c) => c.code);
 
+/** Display symbol for a currency code ("USD" -> "$"); unknown codes show the code itself. */
+export const currencySymbol = (code: string) =>
+  CURRENCIES.find((x) => x.code === (code || "").toUpperCase())?.symbol ?? code;
+
 export const currencyLabel = (code: string) => {
   const c = CURRENCIES.find((x) => x.code === code);
   return c ? `${c.code} – ${c.name}` : code;

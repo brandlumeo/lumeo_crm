@@ -5,7 +5,6 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import {
   Package,
-  IndianRupee,
   Plus,
   Search,
   X,
@@ -27,6 +26,7 @@ import { createProduct } from "@/lib/api";
 import { useProductPage, useUpdateProduct, useDeleteProduct } from "@/lib/queries";
 import type { ProductInput, Product } from "@/lib/types";
 import { formatINR, toNumber, cn } from "@/lib/utils";
+import { CurrencyIcon } from "@/components/currency-symbol";
 
 const PAGE_SIZE = 20;
 
@@ -105,7 +105,7 @@ function ProductDrawer({
           {/* Price Block */}
           <div className="bg-bone-2 p-5 rounded-xl flex items-center gap-5 border border-line/50">
             <div className="w-12 h-12 bg-paper rounded-full flex items-center justify-center shadow-sm border border-line shrink-0 text-ink">
-              <IndianRupee className="w-5 h-5" />
+              <CurrencyIcon className="w-5 h-5" />
             </div>
             <div>
               <div className="text-[10px] uppercase tracking-[0.12em] text-muted mb-0.5 font-semibold">Unit Price</div>
@@ -596,7 +596,7 @@ export default function ProductsPage() {
                 <div className="flex flex-col gap-2">
                   <label className="text-sm font-medium text-ink">Price *</label>
                   <div className="relative">
-                    <IndianRupee className="w-4 h-4 text-muted absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <CurrencyIcon className="w-4 h-4 text-muted absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                     <input
                       type="number"
                       step="0.01"

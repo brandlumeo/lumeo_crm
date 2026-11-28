@@ -2,7 +2,8 @@
 
 import { useState, useEffect } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { IndianRupee, Layers } from "lucide-react";
+import { Layers } from "lucide-react";
+import { CurrencyIcon, useBaseCurrency } from "@/components/currency-symbol";
 
 import Link from "next/link";
 import { DataTable } from "@/components/data-table";
@@ -31,6 +32,7 @@ function getStageColor(stage: string, company: any) {
 export default function DealsPage() {
   const queryClient = useQueryClient();
   const { data: company } = useCurrentCompany();
+  const { code: currencyCode } = useBaseCurrency();
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState("");
   const [stage, setStage] = useState("");
@@ -290,8 +292,8 @@ export default function DealsPage() {
             </button>
 
             <div className="surface-muted p-4 text-[12px] text-muted flex items-start gap-2">
-              <IndianRupee className="w-4 h-4 mt-0.5 text-ink-2" />
-              Use raw numeric values for now. Lumeo formats them as INR after the record is saved.
+              <CurrencyIcon className="w-4 h-4 mt-0.5 text-ink-2" />
+              Use raw numeric values for now. Lumeo formats them as {currencyCode} after the record is saved.
             </div>
           </form>
         </div>

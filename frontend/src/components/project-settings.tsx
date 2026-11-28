@@ -9,6 +9,7 @@ import {
 import { useCurrentCompany, useCurrentUser } from "@/lib/queries";
 import { updateCompany } from "@/lib/api";
 import { cn } from "@/lib/utils";
+import { useBaseCurrency } from "@/components/currency-symbol";
 
 type ProjectStatus = {
   id: string;
@@ -24,6 +25,7 @@ type ProjectCategory = {
 
 export function ProjectSettingsForm() {
   const { data: company } = useCurrentCompany();
+  const { symbol: currencySymbol } = useBaseCurrency();
   const { data: user } = useCurrentUser();
   const queryClient = useQueryClient();
 
@@ -348,7 +350,7 @@ export function ProjectSettingsForm() {
                     Default Hourly Rate
                   </label>
                   <div className="flex items-center mt-2 relative">
-                    <span className="absolute left-3 text-muted">₹</span>
+                    <span className="absolute left-3 text-muted">{currencySymbol}</span>
                     <input
                       type="number"
                       step="0.01"

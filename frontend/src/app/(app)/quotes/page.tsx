@@ -622,7 +622,8 @@ function QuotesPageContent() {
                           </select>
                         </td>
                         <td className="px-5 py-3.5 font-bold text-ink text-right">
-                          {formatCurrency(parseFloat(quote.total || "0"), quote.currency || company?.currency || "INR")}
+                          {/* Display only: every quote is shown in the Settings currency; the saved quote is unchanged. */}
+                          {formatCurrency(parseFloat(quote.total || "0"), baseCurrency)}
                         </td>
                         <td className="px-5 py-3.5 text-right">
                           <div className="flex items-center justify-end gap-1.5">

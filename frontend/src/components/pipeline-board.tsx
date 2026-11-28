@@ -29,6 +29,7 @@ import { EmptyState } from "@/components/empty-state";
 import { useReorderDeals } from "@/lib/queries";
 import type { Deal } from "@/lib/types";
 import { formatCompactINR, formatINR, formatShortDate, getInitials, toNumber } from "@/lib/utils";
+import { useBaseCurrency } from "@/components/currency-symbol";
 
 import { useCurrentCompany } from "@/lib/queries";
 
@@ -145,6 +146,7 @@ function Column({ stage, deals }: { stage: string; deals: Deal[] }) {
 
 export function PipelineBoard({ deals }: { deals: Deal[] }) {
   const { data: company } = useCurrentCompany();
+  const { symbol: currencySymbol } = useBaseCurrency();
   const dynamicStages = company?.deal_pipelines?.map((s: any) => s.name.toLowerCase()) || [];
   const [view, setView] = useState<"board" | "list" | "forecast">("board");
   
@@ -365,7 +367,7 @@ export function PipelineBoard({ deals }: { deals: Deal[] }) {
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-medium text-muted mb-1.5">Minimum Amount (₹)</label>
+                  <label className="block text-[11px] font-medium text-muted mb-1.5">Minimum Amount ({currencySymbol})</label>
                   <input 
                     type="number" 
                     value={filterMinAmount}

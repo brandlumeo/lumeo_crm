@@ -33,6 +33,7 @@ import {
   Income,
 } from "@/lib/queries";
 import { cn, formatINR, formatCompactINR } from "@/lib/utils";
+import { useBaseCurrency } from "@/components/currency-symbol";
 import { toast } from "sonner";
 
 const CATEGORIES = [
@@ -60,6 +61,7 @@ const PAYMENT_METHODS = [
 ];
 
 export default function IncomePage() {
+  const { code: currencyCode, symbol: currencySymbol } = useBaseCurrency();
   const now = new Date();
   const [selectedYear, setSelectedYear] = useState<number>(now.getFullYear());
   const [selectedMonth, setSelectedMonth] = useState<string>("all");
@@ -245,7 +247,7 @@ export default function IncomePage() {
       toast.error("No income records to export.");
       return;
     }
-    const headers = ["ID", "Title", "Amount (INR)", "Date", "Category", "Received From", "Payment Method", "Reference", "Notes"];
+    const headers = ["ID", "Title", `Amount (${currencyCode})`, "Date", "Category", "Received From", "Payment Method", "Reference", "Notes"];
     const rows = filteredIncomes.map((item) => [
       item.id,
       `"${item.title.replace(/"/g, '""')}"`,
@@ -472,7 +474,7 @@ export default function IncomePage() {
                   <th className="py-3 px-5 font-semibold">Category</th>
                   <th className="py-3 px-5 font-semibold">Received From</th>
                   <th className="py-3 px-5 font-semibold">Payment Method</th>
-                  <th className="py-3 px-5 font-semibold text-right">Amount (₹)</th>
+                  <th className="py-3 px-5 font-semibold text-right">Amount ({currencySymbol})</th>
                   <th className="py-3 px-5 font-semibold text-center">Receipt</th>
                   <th className="py-3 px-5 font-semibold text-right">Actions</th>
                 </tr>
@@ -618,7 +620,7 @@ export default function IncomePage() {
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                   <label className="block text-[12.5px] font-medium text-ink mb-1">
-                    Amount (₹) <span className="text-rose-500">*</span>
+                    Amount ({currencySymbol}) <span className="text-rose-500">*</span>
                   </label>
                   <input
                     type="number"
