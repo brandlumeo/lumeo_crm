@@ -17,7 +17,7 @@ import {
   downloadQuotePdf,
   downloadInvoicePdf,
 } from "@/lib/api";
-import { formatDateTime, formatINR, toNumber } from "@/lib/utils";
+import { formatDateTime, formatINR, getBaseCurrency, toNumber } from "@/lib/utils";
 import { useCurrentCompany, useInvoiceSettings, useUnits } from "@/lib/queries";
 import { ShareButton } from "@/components/share-button";
 import { DocTaxPanel, DocTaxTotals, LineTaxRate } from "@/components/tax-panel";
@@ -49,9 +49,7 @@ export function QuotesInvoices({ dealId }: QuotesInvoicesProps) {
   const [title, setTitle] = useState("");
   const [selectedCustomer, setSelectedCustomer] = useState("");
   const [dueDate, setDueDate] = useState("");
-  const [currency, setCurrency] = useState(
-    typeof window !== "undefined" && (window as any).__CRM_CURRENCY__ ? (window as any).__CRM_CURRENCY__ : "INR"
-  );
+  const [currency, setCurrency] = useState(getBaseCurrency);
   const [terms, setTerms] = useState("");
   const [items, setItems] = useState<
     {
@@ -135,7 +133,7 @@ export function QuotesInvoices({ dealId }: QuotesInvoicesProps) {
     setTitle("");
     setSelectedCustomer("");
     setDueDate("");
-    setCurrency(typeof window !== "undefined" && (window as any).__CRM_CURRENCY__ ? (window as any).__CRM_CURRENCY__ : "INR");
+    setCurrency(getBaseCurrency());
     setTerms("");
     setItems([]);
   };
