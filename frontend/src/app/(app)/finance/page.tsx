@@ -23,6 +23,7 @@ import {
 
 import { useCurrentUser, useCurrentCompany, useFinanceDashboard } from "@/lib/queries";
 import { cn, formatINR, formatCompactINR } from "@/lib/utils";
+import { useBaseCurrency } from "@/components/currency-symbol";
 
 const MONTH_NAMES = [
   "January", "February", "March", "April", "May", "June",
@@ -69,6 +70,7 @@ function checkFinanceDashboardAccess(user: any, company: any): boolean {
 }
 
 export default function FinanceDashboardPage() {
+  const { symbol: currencySymbol } = useBaseCurrency();
   const now = new Date();
   const [selectedYear, setSelectedYear] = useState<number>(now.getFullYear());
   const [selectedMonth, setSelectedMonth] = useState<number>(now.getMonth() + 1);
@@ -346,7 +348,7 @@ export default function FinanceDashboardPage() {
                     {name.slice(0, 3)}
                   </span>
                   <span className={cn("text-[13px] font-mono font-semibold mt-0.5", isSelected ? "text-paper" : isProfitable ? "text-emerald-600" : "text-rose-600")}>
-                    {monthData ? formatCompactINR(monthData.net_profit) : "₹0"}
+                    {monthData ? formatCompactINR(monthData.net_profit) : formatCompactINR(0)}
                   </span>
                 </button>
               );
@@ -658,12 +660,12 @@ export default function FinanceDashboardPage() {
                 <thead className="bg-bone-1/70 border-b border-line text-muted font-mono text-[11px] uppercase tracking-wider">
                   <tr>
                     <th className="py-3 px-5 font-semibold">Month</th>
-                    <th className="py-3 px-5 font-semibold text-right">Inflow (₹)</th>
-                    <th className="py-3 px-5 font-semibold text-right">Payroll (₹)</th>
-                    <th className="py-3 px-5 font-semibold text-right">Bills (₹)</th>
-                    <th className="py-3 px-5 font-semibold text-right">Claims (₹)</th>
-                    <th className="py-3 px-5 font-semibold text-right">Total Outflow (₹)</th>
-                    <th className="py-3 px-5 font-semibold text-right">Net Profit (₹)</th>
+                    <th className="py-3 px-5 font-semibold text-right">Inflow ({currencySymbol})</th>
+                    <th className="py-3 px-5 font-semibold text-right">Payroll ({currencySymbol})</th>
+                    <th className="py-3 px-5 font-semibold text-right">Bills ({currencySymbol})</th>
+                    <th className="py-3 px-5 font-semibold text-right">Claims ({currencySymbol})</th>
+                    <th className="py-3 px-5 font-semibold text-right">Total Outflow ({currencySymbol})</th>
+                    <th className="py-3 px-5 font-semibold text-right">Net Profit ({currencySymbol})</th>
                     <th className="py-3 px-5 font-semibold text-right">Margin %</th>
                     <th className="py-3 px-5 font-semibold text-center">Status</th>
                   </tr>

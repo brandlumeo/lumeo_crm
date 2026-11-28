@@ -5,7 +5,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { 
   UserCircle, Building2, Bell, Shield, Loader2, Layers, Zap, 
   CheckCircle, XCircle, Mail, Calendar, MapPin, MonitorSmartphone, 
-  IndianRupee, CreditCard, DollarSign, FileSignature, Percent, 
+  CreditCard, DollarSign, FileSignature, Percent, 
   Ticket as TicketIcon, FolderOpen, Clock, CalendarDays, 
   ShieldCheck, Target, Timer, CheckSquare, Palette, Blocks, 
   Link, Receipt, Users, Search, FolderGit2,
@@ -37,6 +37,7 @@ import { ProfileForm } from "@/components/profile-settings";
 import { WorkspaceForm } from "@/components/workspace-settings";
 import { SecurityForm } from "@/components/security-settings";
 import { CurrencySettingsForm } from "@/components/currency-settings";
+import { CurrencyIcon } from "@/components/currency-symbol";
 import { PaymentCredentialsForm } from "@/components/payment-credentials-settings";
 import { ThemeSettingsForm } from "@/components/theme-settings";
 import { ModuleSettingsForm } from "@/components/module-settings";
@@ -54,7 +55,7 @@ const SETTINGS_TABS = [
   { id: "app", label: "App Settings", icon: MonitorSmartphone },
   { id: "profile", label: "Profile Settings", icon: UserCircle },
   { id: "notifications", label: "Notification Settings", icon: Bell },
-  { id: "currency", label: "Currency Settings", icon: IndianRupee },
+  { id: "currency", label: "Currency Settings", icon: CurrencyIcon },
   { id: "payment", label: "Payment Credentials", icon: CreditCard },
   { id: "finance", label: "Finance Settings", icon: DollarSign },
   { id: "contract", label: "Contract Settings", icon: FileSignature },

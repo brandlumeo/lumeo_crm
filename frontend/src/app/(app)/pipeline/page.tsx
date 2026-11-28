@@ -42,6 +42,7 @@ import {
   getInitials,
   toNumber,
 } from "@/lib/utils";
+import { useBaseCurrency } from "@/components/currency-symbol";
 
 // ── Stage definitions ──────────────────────────────────────────────────────────
 
@@ -336,6 +337,7 @@ function NewDealModal({
   onClose: () => void;
   onSuccess: () => void;
 }) {
+  const { symbol: currencySymbol } = useBaseCurrency();
   const queryClient = useQueryClient();
   const [form, setForm] = useState<DealInput>({
     title: "",
@@ -402,7 +404,7 @@ function NewDealModal({
           </label>
 
           <label>
-            <span className="label">Amount (₹)</span>
+            <span className="label">Amount ({currencySymbol})</span>
             <input
               required
               className="input"

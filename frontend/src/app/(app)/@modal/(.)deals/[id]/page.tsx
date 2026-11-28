@@ -2,7 +2,8 @@
 
 import { use, useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
-import { Layers, Calendar, IndianRupee, Edit2 } from "lucide-react";
+import { Layers, Calendar, Edit2 } from "lucide-react";
+import { CurrencyIcon } from "@/components/currency-symbol";
 import { useQueryClient, useMutation } from "@tanstack/react-query";
 import { useDeal, useCurrentCompany } from "@/lib/queries";
 import { patchDeal } from "@/lib/api";
@@ -118,7 +119,7 @@ export default function InterceptedDealPage({ params }: { params: Promise<{ id: 
           
           <div className="p-5 space-y-4">
             <div className="flex items-center gap-3 text-[13px]">
-              <IndianRupee className="w-4 h-4 text-muted shrink-0" />
+              <CurrencyIcon className="w-4 h-4 text-muted shrink-0" />
               <span className="font-serif text-[18px] text-ink">{formatINR(toNumber(deal.amount))}</span>
             </div>
             <div className="flex items-center gap-3 text-[13px]">
