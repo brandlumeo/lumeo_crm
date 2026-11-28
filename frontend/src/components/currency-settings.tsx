@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { 
   DollarSign, Loader2, CheckCircle, XCircle, Shield, 
@@ -15,7 +15,12 @@ export function CurrencySettingsForm() {
   const { data: user } = useCurrentUser();
   const queryClient = useQueryClient();
 
-  const [currency, setCurrency] = useState(company?.currency ?? "USD");
+  const [currency, setCurrency] = useState(company?.currency || "INR");
+
+  // The company usually loads after this form mounts; show the saved currency, not the fallback.
+  useEffect(() => {
+    if (company?.currency) setCurrency(company.currency.toUpperCase());
+  }, [company?.currency]);
 
   const isAdmin = user?.role === "owner" || user?.role === "admin";
   const [msg, setMsg] = useState<{ type: "success" | "error"; text: string } | null>(null);

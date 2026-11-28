@@ -7,9 +7,80 @@ export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
 }
 
+// ── Workspace base currency ──────────────────────────────────────────────────
+// The company's currency (Settings → Currency) drives formatINR/formatCompactINR.
+// It is cached in localStorage so a page refresh formats amounts correctly before
+// /companies/current/ has answered; INR is the fallback when nothing is known yet.
+const BASE_CURRENCY_KEY = "lumeo_base_currency";
+const DEFAULT_BASE_CURRENCY = "INR";
+let baseCurrencyEpoch = 0;
+const baseCurrencyListeners = new Set<() => void>();
+
+export function getBaseCurrency(): string {
+  if (typeof window === "undefined") return DEFAULT_BASE_CURRENCY;
+  return (window as any).__CRM_CURRENCY__ || DEFAULT_BASE_CURRENCY;
+}
+
+/**
+ * Apply the currency cached by a previous visit. Called once after hydration
+ * (never during render) so server and first client render both use the default.
+ */
+export function loadCachedBaseCurrency() {
+  if (typeof window === "undefined" || (window as any).__CRM_CURRENCY__) return;
+  let cached: string | null = null;
+  try {
+    cached = localStorage.getItem(BASE_CURRENCY_KEY);
+  } catch {
+    // storage unavailable (private mode etc.)
+  }
+  if (cached) setBaseCurrency(cached);
+}
+
+/**
+ * Record the workspace currency. When it differs from what the page has been
+ * formatting with and `rerender` is true, subscribers (CurrencyBoundary) remount
+ * the page so already-rendered amounts pick up the new currency.
+ */
+export function setBaseCurrency(code: string | null | undefined, { rerender = true } = {}) {
+  if (typeof window === "undefined") return;
+  const next = (code || "").trim().toUpperCase();
+  if (!next) return;
+  const changed = next !== getBaseCurrency();
+  (window as any).__CRM_CURRENCY__ = next;
+  try {
+    localStorage.setItem(BASE_CURRENCY_KEY, next);
+  } catch {
+    // storage unavailable
+  }
+  if (changed && rerender) {
+    baseCurrencyEpoch += 1;
+    baseCurrencyListeners.forEach((listener) => listener());
+  }
+}
+
+export function clearBaseCurrency() {
+  if (typeof window === "undefined") return;
+  delete (window as any).__CRM_CURRENCY__;
+  try {
+    localStorage.removeItem(BASE_CURRENCY_KEY);
+  } catch {
+    // storage unavailable
+  }
+}
+
+export function subscribeBaseCurrency(listener: () => void) {
+  baseCurrencyListeners.add(listener);
+  return () => {
+    baseCurrencyListeners.delete(listener);
+  };
+}
+
+export function getBaseCurrencyEpoch() {
+  return baseCurrencyEpoch;
+}
+
 export function formatINR(amount: number, overrideCurrency?: string): string {
-  const baseCurrency = typeof window !== "undefined" && (window as any).__CRM_CURRENCY__ ? (window as any).__CRM_CURRENCY__ : "INR";
-  const currencyCode = overrideCurrency || baseCurrency;
+  const currencyCode = overrideCurrency || getBaseCurrency();
   try {
     return new Intl.NumberFormat("en-US", {
       style: "currency",
@@ -43,7 +114,7 @@ export function formatCurrency(amount: number, currencyCode: string = "USD"): st
 }
 
 export function formatCompactINR(amount: number): string {
-  const currencyCode = typeof window !== "undefined" && (window as any).__CRM_CURRENCY__ ? (window as any).__CRM_CURRENCY__ : "INR";
+  const currencyCode = getBaseCurrency();
   try {
     return new Intl.NumberFormat("en-US", {
       style: "currency",

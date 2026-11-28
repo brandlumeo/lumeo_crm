@@ -1,5 +1,7 @@
 import axios, { AxiosError, type InternalAxiosRequestConfig } from "axios";
 
+import { clearBaseCurrency, setBaseCurrency } from "@/lib/utils";
+
 import type {
   CompanyDetail,
   Customer,
@@ -195,7 +197,10 @@ export function getAccessToken(): string | null {
 
 export function storeTokens(tokens: TokenPair, rememberMe = true): void {
   if (!isBrowser()) return;
-  
+  // New session (login, invite, impersonation…) may belong to another company:
+  // drop the cached currency so it is re-read from that company's settings.
+  clearBaseCurrency();
+
   if (rememberMe) {
     localStorage.setItem(ACCESS_TOKEN_KEY, tokens.access);
     if (tokens.refresh) {
@@ -226,6 +231,7 @@ export async function clearSession(): Promise<void> {
   localStorage.removeItem(ACCESS_TOKEN_KEY);
   sessionStorage.removeItem("lumeo_refresh_token");
   localStorage.removeItem("lumeo_refresh_token");
+  clearBaseCurrency();
   document.cookie = "lumeo_session=; path=/; expires=Thu, 01 Jan 1970 00:00:00 GMT; SameSite=Lax; Secure";
   // Tell backend to clear the HttpOnly refresh cookie
   try {
@@ -486,9 +492,7 @@ export async function fetchMe() {
 
 export async function fetchCurrentCompany() {
   const { data } = await api.get<CompanyDetail>(endpoints.currentCompany);
-  if (typeof window !== "undefined" && data?.currency) {
-    (window as any).__CRM_CURRENCY__ = data.currency;
-  }
+  setBaseCurrency(data?.currency);
   return data;
 }
 
@@ -846,6 +850,8 @@ export async function updatePassword(payload: any) {
 
 export async function updateCompany(payload: Partial<CompanyDetail>) {
   const { data } = await api.put<CompanyDetail>(endpoints.currentCompany, payload);
+  // The page that saved shows the new value itself; pages opened next format with it.
+  setBaseCurrency(data?.currency, { rerender: false });
   return data;
 }
 

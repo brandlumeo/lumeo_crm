@@ -2,6 +2,7 @@ import { Sidebar } from "@/components/sidebar";
 import { Topbar } from "@/components/topbar";
 import { AiChatWidget } from "@/components/ai-chat-widget";
 import { ImpersonationBanner } from "@/components/impersonation-banner";
+import { CurrencyBoundary } from "@/components/currency-boundary";
 import { Metadata } from "next";
 
 export const metadata: Metadata = {
@@ -24,8 +25,10 @@ export default function AppLayout({
       <main className="flex flex-col min-w-0 flex-1 overflow-x-hidden">
         <ImpersonationBanner />
         <Topbar />
-        {children}
-        {modal}
+        <CurrencyBoundary>
+          {children}
+          {modal}
+        </CurrencyBoundary>
       </main>
       <AiChatWidget />
     </div>
