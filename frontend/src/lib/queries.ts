@@ -158,6 +158,7 @@ import {
   updateOrder,
   deleteOrder,
   fetchEvents,
+  fetchCalendarEvents,
   createEvent,
   updateEvent,
   deleteEvent,
@@ -1623,6 +1624,18 @@ export function useEvents(params?: any) {
   return useQuery({
     queryKey: ["crm", "events", params],
     queryFn: () => fetchEvents(params),
+    enabled: authenticated(),
+  });
+}
+
+export function useCalendarEvents(year: number, month: number) {
+  const range = {
+    start_from: new Date(year, month, 1).toISOString(),
+    start_before: new Date(year, month + 1, 1).toISOString(),
+  };
+  return useQuery({
+    queryKey: ["crm", "events", "calendar", range],
+    queryFn: () => fetchCalendarEvents(range),
     enabled: authenticated(),
   });
 }

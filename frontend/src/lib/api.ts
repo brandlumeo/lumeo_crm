@@ -1746,6 +1746,10 @@ export async function fetchEvents(params?: ListParams) {
   return listPage<any>(endpoints.events, params);
 }
 
+export async function fetchCalendarEvents(range: { start_from: string; start_before: string }) {
+  return fetchAllPages<any>(endpoints.events, { ...range, ordering: "start_time,id" });
+}
+
 export async function createEvent(payload: any) {
   const { data } = await api.post<any>(endpoints.events, payload);
   return data;

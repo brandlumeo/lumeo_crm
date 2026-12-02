@@ -5,7 +5,7 @@ from django.shortcuts import get_object_or_404
 from django.utils import timezone as dj_timezone
 from django.utils.dateparse import parse_date
 from rest_framework.filters import OrderingFilter, SearchFilter
-from django_filters.rest_framework import DjangoFilterBackend
+from django_filters.rest_framework import DjangoFilterBackend, FilterSet, IsoDateTimeFilter
 from rest_framework.exceptions import PermissionDenied
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.viewsets import ModelViewSet
@@ -2707,11 +2707,21 @@ class OrderViewSet(CompanyScopedModelViewSet):
 
 # ── Events ───────────────────────────────────────────────────────────────────
 
+class EventDateFilter(FilterSet):
+    start_from = IsoDateTimeFilter(field_name="start_time", lookup_expr="gte")
+    start_before = IsoDateTimeFilter(field_name="start_time", lookup_expr="lt")
+
+    class Meta:
+        model = Event
+        fields = ()
+
+
 class EventViewSet(CompanyScopedModelViewSet):
     serializer_class = EventSerializer
     queryset = Event.objects.select_related("company", "organizer")
+    filterset_class = EventDateFilter
     search_fields = ("title", "description", "location")
-    ordering_fields = ("start_time", "created_at", "title")
+    ordering_fields = ("start_time", "created_at", "title", "id")
     ordering = ("start_time",)
 
     def apply_business_filters(self, queryset):

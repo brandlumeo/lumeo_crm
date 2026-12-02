@@ -25,7 +25,7 @@ import {
   Check,
 } from "lucide-react";
 import {
-  useEvents,
+  useCalendarEvents,
   useCreateEvent,
   useDeleteEvent,
   useSendDailyScheduleEmail,
@@ -120,6 +120,7 @@ export default function CalendarPage() {
   // Modals
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [selectedEvent, setSelectedEvent] = useState<any | null>(null);
+  const [expandedDay, setExpandedDay] = useState<string | null>(null);
 
   // Form states
   const [title, setTitle] = useState("");
@@ -135,12 +136,10 @@ export default function CalendarPage() {
   const [virtualLink, setVirtualLink] = useState("");
 
   // Queries & Mutations
-  const { data: eventsData, isLoading } = useEvents();
+  const { data: events } = useCalendarEvents(viewDate.year, viewDate.month);
   const createEventMutation = useCreateEvent();
   const deleteEventMutation = useDeleteEvent();
   const sendScheduleEmailMutation = useSendDailyScheduleEmail();
-
-  const events = eventsData?.results ?? [];
 
   // Initialize dates when modal opens
   useEffect(() => {
@@ -160,7 +159,7 @@ export default function CalendarPage() {
   // Map events to date keys: YYYY-M-D
   const eventMap = useMemo(() => {
     const map: Record<string, any[]> = {};
-    for (const ev of events) {
+    for (const ev of events ?? []) {
       if (searchQuery.trim()) {
         const q = searchQuery.toLowerCase();
         const matchTitle = (ev.title || "").toLowerCase().includes(q);
@@ -235,6 +234,14 @@ export default function CalendarPage() {
       },
       {
         onSuccess: () => {
+          const date = new Date(start_time);
+          const year = date.getFullYear();
+          const month = date.getMonth();
+          const day = date.getDate();
+          setViewDate({ year, month });
+          setSelectedDay(day);
+          setExpandedDay(`${year}-${month}-${day}`);
+          setSearchQuery("");
           toast.success("Event added to calendar!");
           setIsAddModalOpen(false);
           setTitle("");
@@ -489,6 +496,7 @@ export default function CalendarPage() {
             const day = i + 1;
             const key = `${viewDate.year}-${viewDate.month}-${day}`;
             const dayEvents = eventMap[key] ?? [];
+            const isExpanded = expandedDay === key;
             const isTod = isToday(day);
 
             return (
@@ -541,7 +549,7 @@ export default function CalendarPage() {
 
                 {/* Stacked Event Pills (Matching Screenshot!) */}
                 <div className="flex flex-col gap-1.5 overflow-hidden">
-                  {dayEvents.slice(0, 4).map((ev: any) => {
+                  {(isExpanded ? dayEvents : dayEvents.slice(0, 4)).map((ev: any) => {
                     const colorStyle = getConsistentColor(ev.title, ev.color);
                     const prefixIcon = getEventIcon(ev.title);
 
@@ -570,14 +578,20 @@ export default function CalendarPage() {
 
                   {/* Overflow badge if more than 4 events */}
                   {dayEvents.length > 4 && (
-                    <div
+                    <button
+                      type="button"
+                      aria-expanded={isExpanded}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setExpandedDay(isExpanded ? null : key);
+                      }}
                       className={cn(
                         "text-[10px] font-mono font-semibold px-1.5 py-0.5 rounded text-left",
                         isDarkMode ? "text-zinc-400 bg-zinc-800/60" : "text-stone-500 bg-stone-100"
                       )}
                     >
-                      +{dayEvents.length - 4} more
-                    </div>
+                      {isExpanded ? "Show fewer" : `+${dayEvents.length - 4} more`}
+                    </button>
                   )}
                 </div>
               </div>
