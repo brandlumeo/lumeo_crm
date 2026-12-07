@@ -249,6 +249,19 @@ export default function PublicInvoicePage({ params }: { params: Promise<{ token:
   const tpl = invoice.settings?.template_id || 'template1';
   const accentColor = invoice.settings?.template_accent_color || '#4F46E5';
 
+  const invoiceTotal = parseFloat(invoice.total || "0") || 0;
+  const rawPaid = parseFloat(invoice.amount_paid || "0") || 0;
+  const rawDue = parseFloat(invoice.amount_due ?? invoice.total ?? "0") || 0;
+  const receivedAmount =
+    invoice.status === "paid" && rawPaid <= 0 ? invoiceTotal : Math.max(rawPaid, 0);
+  const pendingAmount =
+    invoice.status === "paid" && rawPaid <= 0
+      ? 0
+      : invoice.status === "void"
+      ? 0
+      : Math.max(rawDue, 0);
+  const paymentsList = Array.isArray((invoice as any).payments) ? (invoice as any).payments : [];
+
   return (
     <>
       <style dangerouslySetInnerHTML={{ __html: `
@@ -329,7 +342,7 @@ export default function PublicInvoicePage({ params }: { params: Promise<{ token:
 
           <div className={tpl === 'template4' ? "md:w-2/3 print:w-2/3 p-8 md:p-12 bg-white relative" : "relative"}>
             {/* PAID Stamp overlay */}
-            {parseFloat(invoice.amount_due || invoice.total) <= 0 && (
+            {pendingAmount <= 0 && invoice.status !== "void" && (
               <div className="absolute top-1/4 right-8 opacity-[0.04] transform rotate-12 pointer-events-none print:opacity-10 z-0">
                 <span className="text-8xl md:text-9xl font-black text-emerald-600 border-[12px] border-emerald-600 p-6 rounded-2xl uppercase tracking-widest">PAID</span>
               </div>
@@ -480,7 +493,7 @@ export default function PublicInvoicePage({ params }: { params: Promise<{ token:
                   settings={invoice.settings as any}
                   kind="invoice"
                   currency={(invoice.currency || invoice.company?.currency || "").toUpperCase()}
-                  amount={parseFloat(invoice.amount_due ?? invoice.total) || 0}
+                  amount={pendingAmount}
                   payee={invoice.company?.name || ""}
                   reference={invoice.invoice_number}
                 />
@@ -547,17 +560,38 @@ export default function PublicInvoicePage({ params }: { params: Promise<{ token:
                   <span className="whitespace-nowrap shrink-0">Total</span>
                   <span className="whitespace-nowrap tabular-nums text-right">{formatCurrency(parseFloat(invoice.total), invoice.currency || invoice.company?.currency)}</span>
                 </div>
-                {parseFloat(invoice.amount_paid || "0") > 0 && (
-                  <div className="flex items-baseline justify-between gap-3 text-sm sm:text-base print:text-sm text-emerald-600 font-bold pt-2">
-                    <span className="whitespace-nowrap shrink-0">Amount Paid</span>
-                    <span className="whitespace-nowrap tabular-nums text-right">{formatCurrency(parseFloat(invoice.amount_paid || "0"), invoice.currency || invoice.company?.currency)}</span>
+                <div
+                  className={`flex items-baseline justify-between gap-3 text-sm sm:text-base print:text-sm font-bold pt-2 ${
+                    receivedAmount > 0 ? "text-emerald-600" : "text-muted"
+                  }`}
+                >
+                  <span className="whitespace-nowrap shrink-0">Received</span>
+                  <span className="whitespace-nowrap tabular-nums text-right">
+                    {formatCurrency(receivedAmount, invoice.currency || invoice.company?.currency)}
+                  </span>
+                </div>
+                {paymentsList.length > 0 && (
+                  <div className="space-y-0.5 text-[11px] leading-tight text-muted">
+                    {paymentsList.slice(0, 3).map((p: any) => (
+                      <div key={p.id} className="flex items-baseline justify-between gap-2">
+                        <span className="truncate">
+                          {p.payment_date} · {p.payment_method === "Check" ? "Cheque" : p.payment_method}
+                        </span>
+                        <span className="whitespace-nowrap tabular-nums shrink-0">
+                          {formatCurrency(parseFloat(p.amount || "0"), invoice.currency || invoice.company?.currency)}
+                        </span>
+                      </div>
+                    ))}
+                    {paymentsList.length > 3 && (
+                      <div className="text-[10px] text-right">+{paymentsList.length - 3} more payment(s)</div>
+                    )}
                   </div>
                 )}
                 <div className="flex items-baseline justify-between gap-3 text-lg sm:text-xl print:text-[17px] font-black text-ink pt-4 border-t border-line/60 mt-2"
                      style={tpl === 'template3' ? { backgroundColor: accentColor, color: 'white', padding: '0.85rem 0.9rem', borderRadius: '0.5rem', marginTop: '1rem', border: 'none' } : {}}
                 >
-                  <span className="whitespace-nowrap shrink-0" style={tpl === 'template3' ? { color: 'white' } : {}}>Amount Due</span>
-                  <span className="whitespace-nowrap tabular-nums text-right" style={tpl === 'template3' ? { color: 'white' } : {}}>{formatCurrency(parseFloat(invoice.amount_due ?? invoice.total), invoice.currency || invoice.company?.currency)}</span>
+                  <span className="whitespace-nowrap shrink-0" style={tpl === 'template3' ? { color: 'white' } : {}}>Pending</span>
+                  <span className="whitespace-nowrap tabular-nums text-right" style={tpl === 'template3' ? { color: 'white' } : {}}>{formatCurrency(pendingAmount, invoice.currency || invoice.company?.currency)}</span>
                 </div>
               </div>
             </div>

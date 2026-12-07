@@ -1573,14 +1573,30 @@ def generate_pdf_response(instance, doc_type="Invoice"):
                 Paragraph(f"{curr}{instance.reverse_charge_amount:,.2f}", muted),
             ])
 
+    invoice_pending_val = None
     if doc_type in ["Invoice", "Receipt", "Bill"] and hasattr(instance, "amount_paid"):
         paid_style = ParagraphStyle('RightPaid', parent=right_normal, textColor=colors.HexColor("#059669"))
         due_style = ParagraphStyle('RightDue', parent=right_total, textColor=colors.HexColor("#DC2626"))
-        
-        totals_data.extend([
-            [Paragraph("Amount Paid:", right_normal), Paragraph(f"{curr}{instance.amount_paid or 0:,.2f}", paid_style)],
-            [Paragraph("<b>Balance Due:</b>", right_total), Paragraph(f"<b>{curr}{instance.amount_due or getattr(instance, 'total_amount', getattr(instance, 'total', 0)):,.2f}</b>", due_style)]
-        ])
+        total_val = getattr(instance, 'total_amount', getattr(instance, 'total', 0)) or 0
+        paid_val = instance.amount_paid or 0
+        due_val = instance.amount_due if instance.amount_due is not None else total_val
+
+        if doc_type == "Invoice":
+            if getattr(instance, "status", None) == "paid" and paid_val <= 0:
+                paid_val = total_val
+                due_val = 0
+            elif getattr(instance, "status", None) == "void":
+                due_val = 0
+            invoice_pending_val = max(due_val, 0)
+            totals_data.extend([
+                [Paragraph("Received:", right_normal), Paragraph(f"{curr}{paid_val:,.2f}", paid_style)],
+                [Paragraph("<b>Pending:</b>", right_total), Paragraph(f"<b>{curr}{invoice_pending_val:,.2f}</b>", due_style)]
+            ])
+        else:
+            totals_data.extend([
+                [Paragraph("Amount Paid:", right_normal), Paragraph(f"{curr}{paid_val:,.2f}", paid_style)],
+                [Paragraph("<b>Balance Due:</b>", right_total), Paragraph(f"<b>{curr}{due_val:,.2f}</b>", due_style)]
+            ])
     totals_table = Table(totals_data, colWidths=[380, 120])
     totals_table.setStyle(TableStyle([
         ('VALIGN', (0,0), (-1,-1), 'MIDDLE'),
@@ -1594,7 +1610,8 @@ def generate_pdf_response(instance, doc_type="Invoice"):
     if doc_type in ("Invoice", "Quote"):
         from decimal import Decimal as _D
         from .payment_qr import payment_qr_flowable
-        qr_amount = _D(str(instance.amount_due if doc_type == "Invoice" else instance.total or 0))
+        qr_raw = invoice_pending_val if (doc_type == "Invoice" and invoice_pending_val is not None) else (instance.amount_due if doc_type == "Invoice" else instance.total or 0)
+        qr_amount = _D(str(qr_raw))
         if qr_amount > 0:
             qr_flow, qr_caption = payment_qr_flowable(comp, doc_type.lower(), doc_currency, qr_amount, 90, note=str(doc_number))
             if qr_flow is not None:
