@@ -956,7 +956,7 @@ function QuotesPageContent() {
                         required
                         value={clientName}
                         onChange={(e) => setClientName(e.target.value)}
-                        placeholder="e.g. EDUFIX LEARNING"
+                        placeholder="Client or company name"
                         className="w-full px-3 py-1.5 bg-bone border border-line rounded-md text-sm outline-none focus:border-ink"
                       />
                     </div>
@@ -966,7 +966,7 @@ function QuotesPageContent() {
                         type="text"
                         value={clientAddress}
                         onChange={(e) => setClientAddress(e.target.value)}
-                        placeholder="e.g. Calicut, Payyoli - 673522"
+                        placeholder="Street, city, postal code"
                         className="w-full px-3 py-1.5 bg-bone border border-line rounded-md text-sm outline-none focus:border-ink"
                       />
                     </div>
@@ -976,7 +976,7 @@ function QuotesPageContent() {
                         type="text"
                         value={clientPhone}
                         onChange={(e) => setClientPhone(e.target.value)}
-                        placeholder="e.g. +91 70342 87049"
+                        placeholder="Phone or mobile number"
                         className="w-full px-3 py-1.5 bg-bone border border-line rounded-md text-sm outline-none focus:border-ink"
                       />
                     </div>
