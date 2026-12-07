@@ -126,3 +126,24 @@ class CalendarEventTests(APITestCase):
         response = self.client.get(self.events_url, {"start_from": "invalid"})
         self.assertEqual(response.status_code, 400)
         self.assertIn("start_from", response.data)
+
+    def test_agency_deliverable_event_types_can_be_created_and_updated(self):
+        self.client.force_authenticate(self.owner)
+        res = self.client.post(self.events_url, {
+            "title": "BL LIVE - POSTER",
+            "event_type": "poster",
+            "color": "green",
+            "start_time": self.start.isoformat(),
+            "end_time": (self.start + timedelta(hours=1)).isoformat(),
+        }, format="json")
+        self.assertEqual(res.status_code, 201, res.data)
+        self.assertEqual(res.data["event_type"], "poster")
+
+        patch_res = self.client.patch(
+            f"{self.events_url}{res.data['id']}/",
+            {"event_type": "video", "title": "BL LIVE - REEL"},
+            format="json",
+        )
+        self.assertEqual(patch_res.status_code, 200, patch_res.data)
+        self.assertEqual(patch_res.data["event_type"], "video")
+        self.assertEqual(patch_res.data["title"], "BL LIVE - REEL")

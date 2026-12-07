@@ -1454,10 +1454,15 @@ class Event(models.Model):
         related_name="organized_events",
     )
     EVENT_TYPES = (
+        ("deliverable", "Deliverable"),
+        ("poster", "Poster"),
+        ("video", "Video / Reel"),
+        ("shoot", "Shoot"),
         ("meeting", "Meeting"),
         ("deadline", "Deadline"),
-        ("leave", "Leave"),
         ("review", "Review"),
+        ("leave", "Leave"),
+        ("milestone", "Milestone"),
     )
     event_type = models.CharField(max_length=50, choices=EVENT_TYPES, default="meeting")
     attendees = models.ManyToManyField(
