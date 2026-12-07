@@ -1420,9 +1420,11 @@ def generate_pdf_response(instance, doc_type="Invoice"):
     if address_parts:
         sender_text += f"<br/>{', '.join(address_parts)}"
 
-    if comp.tax_id and (get_setting("show_sender_tax_number", default=False) or sales_taxed):
+    _placeholder_ids = {"27aaaaa0000a1z5", "aaa-0000-llp", "gb123456789", "01234567"}
+    comp_tax = (comp.tax_id or "").strip()
+    if comp_tax and comp_tax.lower() not in _placeholder_ids and (get_setting("show_sender_tax_number", default=False) or sales_taxed):
         sender_label = comp.tax_id_label or {"in_gst": "GSTIN", "ae_vat": "TRN"}.get(sales_regime, "Tax ID")
-        sender_text += f"<br/>{_esc(sender_label)}: {_esc(comp.tax_id)}"
+        sender_text += f"<br/>{_esc(sender_label)}: {_esc(comp_tax)}"
         
     if doc_type == "Bill":
         from_label = "BILL FROM (VENDOR)"
@@ -1457,9 +1459,9 @@ def generate_pdf_response(instance, doc_type="Invoice"):
     left_normal = ParagraphStyle('LeftNormal', parent=styles['Normal'], alignment=0)
     left_label = ParagraphStyle('LeftLabel', parent=meta_label_style, alignment=0, fontName='Helvetica-Bold')
     
-    show_hsn = get_setting("show_hsn_sac_code", default=False)
-    if doc_type in ("Bill", "Invoice", "Quote") and any(getattr(i, "hsn_sac_code", "") for i in instance.items.all()):
-        show_hsn = True
+    has_hsn_vals = any((getattr(i, "hsn_sac_code", "") or "").strip() for i in instance.items.all())
+    has_tax_charged = bool((getattr(instance, 'tax_amount', 0) or 0) > 0 or getattr(instance, 'reverse_charge', False))
+    show_hsn = has_hsn_vals or (get_setting("show_hsn_sac_code", default=False) and has_tax_charged)
     
     header_row = [Paragraph("<b>Item & Description</b>", left_label)]
     if show_hsn:
@@ -1565,6 +1567,15 @@ def generate_pdf_response(instance, doc_type="Invoice"):
             totals_data.append(_srow(f"SGST{half_suffix}:", instance.sgst_amount))
         elif instance.tax_amount:
             totals_data.append(_srow(f"{tax_name}{rate_suffix}:", instance.tax_amount))
+        elif not instance.reverse_charge:
+            cats = {getattr(i, "tax_category", "") for i in instance.items.all() if getattr(i, "tax_category", "")}
+            if cats == {"exempt"}:
+                totals_data.append(_srow(f"{tax_name} (Exempt):", 0))
+            elif cats == {"zero"}:
+                zero_label = "Nil-rated" if sales_regime == "in_gst" else "0% Zero-rated"
+                totals_data.append(_srow(f"{tax_name} ({zero_label}):", 0))
+            else:
+                totals_data.append(_srow(f"{tax_name} (Not Charged):", 0))
         totals_data.append([Paragraph("<b>Total:</b>", right_total), Paragraph(f"<b>{curr}{instance.total:,.2f}</b>", right_total)])
         if instance.reverse_charge:
             muted = ParagraphStyle('RightMutedRC', parent=right_normal, textColor=colors.HexColor("#6B7280"), fontSize=8)
@@ -1636,7 +1647,7 @@ def generate_pdf_response(instance, doc_type="Invoice"):
         terms_text = instance_terms if instance_terms else "Standard Accounts Payable Voucher."
         terms_label = "Bill Notes & Payment Instructions"
     elif doc_type == "Invoice":
-        instance_terms = getattr(instance, 'terms', None)
+        instance_terms = (getattr(instance, 'terms', None) or "").strip()
         terms_text = instance_terms if instance_terms else get_setting("invoice_terms", default="Thank you for your business.")
         terms_label = "Terms & Conditions"
     else:
@@ -1654,6 +1665,14 @@ def generate_pdf_response(instance, doc_type="Invoice"):
             terms_p.append(Paragraph(f"<font color='#111827'><b>{terms_label}</b></font>", bold_style))
             terms_p.append(Spacer(1, 6))
             terms_p.append(Paragraph(terms_text.replace('\n', '<br/>'), info_val_style))
+
+    if doc_type == "Invoice":
+        inv_notes = (getattr(instance, 'notes', None) or "").strip()
+        if inv_notes and inv_notes.lower() != (terms_text or "").strip().lower():
+            if terms_p: terms_p.append(Spacer(1, 12))
+            terms_p.append(Paragraph("<font color='#111827'><b>Service Period & Notes</b></font>", bold_style))
+            terms_p.append(Spacer(1, 6))
+            terms_p.append(Paragraph(_esc(inv_notes).replace('\n', '<br/>'), info_val_style))
     
     other_info = get_setting("invoice_other_information", default="")
     if other_info:

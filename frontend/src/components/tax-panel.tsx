@@ -264,7 +264,24 @@ export function DocTaxBreakdown({ doc, currency, rowClassName }: { doc: any; cur
   const rows: [string, number][] = [];
   if (n(doc?.igst_amount)) rows.push(["IGST", n(doc.igst_amount)]);
   else if (n(doc?.cgst_amount) || n(doc?.sgst_amount)) rows.push(["CGST", n(doc.cgst_amount)], ["SGST", n(doc.sgst_amount)]);
-  else rows.push([taxName, n(doc?.tax_amount)]);
+  else {
+    const taxAmt = n(doc?.tax_amount);
+    if (taxAmt === 0 && !doc?.reverse_charge) {
+      const items: any[] = Array.isArray(doc?.items) ? doc.items : [];
+      const cats = new Set(items.map((i) => i?.tax_category).filter(Boolean));
+      const suffix =
+        cats.size === 1 && cats.has("exempt")
+          ? " (Exempt)"
+          : cats.size === 1 && cats.has("zero")
+          ? doc?.tax_regime === "in_gst"
+            ? " (Nil-rated)"
+            : " (0% Zero-rated)"
+          : " (Not Charged)";
+      rows.push([`${taxName}${suffix}`, 0]);
+    } else {
+      rows.push([taxName, taxAmt]);
+    }
+  }
   return (
     <>
       {rows.map(([label, value]) => (

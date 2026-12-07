@@ -262,6 +262,45 @@ export default function PublicInvoicePage({ params }: { params: Promise<{ token:
       : Math.max(rawDue, 0);
   const paymentsList = Array.isArray((invoice as any).payments) ? (invoice as any).payments : [];
 
+  const placeholderBusinessIds = new Set(["27aaaaa0000a1z5", "aaa-0000-llp", "gb123456789", "01234567"]);
+  const cleanVerifiedVal = (v?: string | null) => {
+    const t = (v || "").trim();
+    return t && !placeholderBusinessIds.has(t.toLowerCase()) ? t : "";
+  };
+  const verifiedCompanyTaxId = cleanVerifiedVal(invoice.settings?.company_tax_id);
+  const verifiedCompanyRegNo = cleanVerifiedVal(invoice.settings?.company_registration_number);
+
+  const docCurrencyUpper = (invoice.currency || invoice.company?.currency || "").toUpperCase();
+  const isIndianBank =
+    docCurrencyUpper === "INR" ||
+    (invoice as any).tax_regime === "in_gst" ||
+    /^[A-Z]{4}0[A-Z0-9]{6}$/i.test((invoice.settings?.bank_routing_number || "").trim());
+  const bankRoutingLabel = isIndianBank ? "IFSC:" : "Routing/SWIFT:";
+
+  const showHsnCol = Boolean(
+    invoice.items?.some((i: any) => Boolean((i.hsn_sac_code || "").trim())) ||
+      (invoice.settings?.show_hsn_sac_code &&
+        (parseFloat(invoice.tax_amount || "0") > 0 || Boolean((invoice as any).reverse_charge)))
+  );
+
+  const resolvedFooter = (invoice.settings?.footer_text || "").trim();
+  const resolvedTerms = ((invoice as any).terms || invoice.settings?.invoice_terms || "").trim();
+  const isGenericClosing = [
+    "thank you for your business.",
+    "thank you for your business",
+    "thanks for your business!",
+    "thanks for your business",
+  ].includes(resolvedTerms.toLowerCase());
+  const showTermsSection = Boolean(
+    resolvedTerms &&
+      !isGenericClosing &&
+      resolvedTerms.toLowerCase() !== resolvedFooter.toLowerCase()
+  );
+  const resolvedNotes = ((invoice as any).notes || "").trim();
+  const validQrMethods = (invoice.payment_methods || []).filter(
+    (m: any) => m.qr_code && !/\btest\b/i.test(m.title || "")
+  );
+
   return (
     <>
       <style dangerouslySetInnerHTML={{ __html: `
@@ -284,6 +323,7 @@ export default function PublicInvoicePage({ params }: { params: Promise<{ token:
         }
         @media print {
           @page {
+            size: A4;
             margin: 0;
           }
           body, html {
@@ -292,7 +332,7 @@ export default function PublicInvoicePage({ params }: { params: Promise<{ token:
             print-color-adjust: exact;
           }
           .invoice-container {
-            padding: 8mm 10mm !important;
+            padding: 6mm 9mm !important;
           }
         }
       `}} />
@@ -324,16 +364,16 @@ export default function PublicInvoicePage({ params }: { params: Promise<{ token:
                 {invoice.company?.company_website && <p className="text-sm opacity-80 mt-1">{invoice.company.company_website.replace(/^https?:\/\//, '')}</p>}
                 {invoice.company?.company_email && <p className="text-sm opacity-80">{invoice.company.company_email}</p>}
                 
-                {invoice.settings?.company_tax_id && invoice.settings?.show_sender_tax_number === true && (
+                {verifiedCompanyTaxId && invoice.settings?.show_sender_tax_number === true && (
                   <div className="mt-8 pt-8 border-t border-white/20">
                     <p className="text-xs opacity-70 uppercase tracking-wider mb-1">Tax ID / VAT</p>
-                    <p className="text-sm font-medium">{invoice.settings.company_tax_id}</p>
+                    <p className="text-sm font-medium">{verifiedCompanyTaxId}</p>
                   </div>
                 )}
-                {invoice.settings?.company_registration_number && (
+                {verifiedCompanyRegNo && (
                   <div className="mt-4">
                     <p className="text-xs opacity-70 uppercase tracking-wider mb-1">Company Reg. No</p>
-                    <p className="text-sm font-medium">{invoice.settings.company_registration_number}</p>
+                    <p className="text-sm font-medium">{verifiedCompanyRegNo}</p>
                   </div>
                 )}
               </div>
@@ -350,12 +390,12 @@ export default function PublicInvoicePage({ params }: { params: Promise<{ token:
             
             {/* Header Area */}
             {tpl !== 'template4' && (
-              <div className="flex flex-col md:flex-row print:flex-row justify-between items-start gap-8 print:gap-4 border-b border-line/50 pb-8 mb-8 print:pb-3 print:mb-4"
+              <div className="flex flex-col md:flex-row print:flex-row justify-between items-start gap-8 print:gap-4 border-b border-line/50 pb-8 mb-8 print:pb-2.5 print:mb-3"
                    style={tpl === 'template3' ? { backgroundColor: accentColor, margin: '-3rem -3rem 2rem -3rem', padding: '3rem', color: 'white' } : {}}
               >
                 <div className="flex flex-col items-start">
                   {invoice.settings?.invoice_logo ? (
-                    <img src={invoice.settings.invoice_logo} alt="Company Logo" className="max-h-24 print:max-h-16 max-w-[250px] w-auto object-contain object-left mb-4 print:mb-2 self-start" style={tpl === 'template3' ? { filter: 'brightness(0) invert(1)' } : {}} />
+                    <img src={invoice.settings.invoice_logo} alt="Company Logo" className="max-h-24 print:max-h-14 max-w-[250px] w-auto object-contain object-left mb-4 print:mb-1.5 self-start" style={tpl === 'template3' ? { filter: 'brightness(0) invert(1)' } : {}} />
                   ) : (
                     <h1 className="text-4xl md:text-5xl print:text-3xl font-bold mb-2 print:mb-1 tracking-tight">{invoiceTitle(invoice)}</h1>
                   )}
@@ -366,19 +406,19 @@ export default function PublicInvoicePage({ params }: { params: Promise<{ token:
                   {invoice.company?.company_website && <p className={`text-sm md:text-base mt-1 ${tpl === 'template3' ? 'opacity-90' : 'text-muted'}`}><a href={invoice.company.company_website.startsWith('http') ? invoice.company.company_website : `https://${invoice.company.company_website}`} target="_blank" rel="noopener noreferrer" className="hover:underline">{invoice.company.company_website.replace(/^https?:\/\//, '')}</a></p>}
                   {invoice.company?.company_email && <p className={`text-sm md:text-base ${tpl === 'template3' ? 'opacity-90' : 'text-muted'}`}><a href={`mailto:${invoice.company.company_email}`} className="hover:underline">{invoice.company.company_email}</a></p>}
                   
-                  {invoice.settings?.company_tax_id && invoice.settings?.show_sender_tax_number === true && (
-                     <p className={`text-sm mt-2 ${tpl === 'template3' ? 'opacity-90' : 'text-muted'}`}>Tax ID: <span className="font-medium">{invoice.settings.company_tax_id}</span></p>
+                  {verifiedCompanyTaxId && invoice.settings?.show_sender_tax_number === true && (
+                     <p className={`text-sm mt-2 print:mt-1 ${tpl === 'template3' ? 'opacity-90' : 'text-muted'}`}>Tax ID: <span className="font-medium">{verifiedCompanyTaxId}</span></p>
                   )}
-                  {invoice.settings?.company_registration_number && (
-                     <p className={`text-sm ${tpl === 'template3' ? 'opacity-90' : 'text-muted'}`}>Reg No: <span className="font-medium">{invoice.settings.company_registration_number}</span></p>
+                  {verifiedCompanyRegNo && (
+                     <p className={`text-sm ${tpl === 'template3' ? 'opacity-90' : 'text-muted'}`}>Reg No: <span className="font-medium">{verifiedCompanyRegNo}</span></p>
                   )}
 
-                  <div className="mt-4 space-y-1">
+                  <div className="mt-4 print:mt-2 space-y-1 print:space-y-0.5">
                     <p className={`text-sm ${tpl === 'template3' ? 'opacity-90' : 'text-muted'}`}>Issue Date: <span className="font-medium">{invoice.issue_date}</span></p>
                     {invoice.due_date && <p className={`text-sm ${tpl === 'template3' ? 'opacity-90' : 'text-muted'}`}>Due Date: <span className="font-medium">{invoice.due_date}</span></p>}
                   </div>
                   {tpl !== 'template3' && (
-                    <div className="h-0.5 w-12 ml-auto mt-6 print:mt-3 rounded-full" style={{ backgroundColor: accentColor }}></div>
+                    <div className="h-0.5 w-12 ml-auto mt-6 print:mt-2 rounded-full" style={{ backgroundColor: accentColor }}></div>
                   )}
                   {invoice.settings?.show_status_on_invoice && invoice.status !== 'draft' && (
                     <div className="mt-4 inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-sm font-medium bg-emerald-500/10 text-emerald-600 border border-emerald-500/20"
@@ -415,8 +455,8 @@ export default function PublicInvoicePage({ params }: { params: Promise<{ token:
               </div>
             )}
 
-            <div className="mb-12 print:mb-4 relative z-10">
-              <h3 className="text-xs font-bold text-muted uppercase tracking-widest mb-3 print:mb-1.5" style={tpl === 'template1' ? { color: accentColor } : {}}>Billed To</h3>
+            <div className="mb-12 print:mb-3 relative z-10">
+              <h3 className="text-xs font-bold text-muted uppercase tracking-widest mb-3 print:mb-1" style={tpl === 'template1' ? { color: accentColor } : {}}>Billed To</h3>
               {invoice.settings?.show_client_name !== false && (
                 <div className="font-bold text-2xl print:text-xl text-ink tracking-tight mb-1">{invoice.customer_details?.name}</div>
               )}
@@ -443,33 +483,33 @@ export default function PublicInvoicePage({ params }: { params: Promise<{ token:
             </div>
 
             <div className="overflow-x-auto print:overflow-visible">
-              <table className="w-full text-left mb-10 print:mb-4 print:min-w-full relative z-10">
+              <table className="w-full text-left mb-10 print:mb-3 print:min-w-full relative z-10">
                 <thead>
                   <tr className="border-b-2 border-line bg-bone/40">
-                    <th className="py-4 print:py-2.5 px-4 font-bold text-[11px] uppercase tracking-widest text-muted">Item</th>
-                    {(invoice.settings?.show_hsn_sac_code || invoice.items?.some((i: any) => i.hsn_sac_code)) && (
-                      <th className="py-4 print:py-2.5 px-4 font-bold text-[11px] uppercase tracking-widest text-muted text-right whitespace-nowrap">HSN/SAC</th>
+                    <th className="py-4 print:py-2 px-4 font-bold text-[11px] uppercase tracking-widest text-muted">Item</th>
+                    {showHsnCol && (
+                      <th className="py-4 print:py-2 px-4 font-bold text-[11px] uppercase tracking-widest text-muted text-right whitespace-nowrap">HSN/SAC</th>
                     )}
-                    <th className="py-4 print:py-2.5 px-4 font-bold text-[11px] uppercase tracking-widest text-muted text-right whitespace-nowrap">Qty</th>
-                    <th className="py-4 print:py-2.5 px-4 font-bold text-[11px] uppercase tracking-widest text-muted text-right whitespace-nowrap">Price</th>
-                    <th className="py-4 print:py-2.5 px-4 font-bold text-[11px] uppercase tracking-widest text-muted text-right whitespace-nowrap pr-4 sm:pr-6">Total</th>
+                    <th className="py-4 print:py-2 px-4 font-bold text-[11px] uppercase tracking-widest text-muted text-right whitespace-nowrap">Qty</th>
+                    <th className="py-4 print:py-2 px-4 font-bold text-[11px] uppercase tracking-widest text-muted text-right whitespace-nowrap">Price</th>
+                    <th className="py-4 print:py-2 px-4 font-bold text-[11px] uppercase tracking-widest text-muted text-right whitespace-nowrap pr-4 sm:pr-6">Total</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-line">
                   {invoice.items.map((item: InvoiceLineItem, i: number) => (
                     <tr key={i} className={i % 2 === 0 ? 'bg-white' : 'bg-bone/20'}>
-                      <td className="py-5 print:py-3 px-4">
+                      <td className="py-5 print:py-2.5 px-4">
                         <div className="font-bold text-ink text-base print:text-sm tracking-tight">{item.name}</div>
                         {item.description && <div className="text-sm print:text-xs text-muted mt-1.5 print:mt-1 leading-relaxed">{item.description}</div>}
                       </td>
-                      {(invoice.settings?.show_hsn_sac_code || invoice.items?.some((i: any) => i.hsn_sac_code)) && (
-                        <td className="py-4 print:py-3 px-4 text-right text-ink whitespace-nowrap">{item.hsn_sac_code || '-'}</td>
+                      {showHsnCol && (
+                        <td className="py-4 print:py-2.5 px-4 text-right text-ink whitespace-nowrap">{item.hsn_sac_code || '-'}</td>
                       )}
-                      <td className="py-4 print:py-3 px-4 text-right text-ink whitespace-nowrap">
+                      <td className="py-4 print:py-2.5 px-4 text-right text-ink whitespace-nowrap">
                         {item.quantity} {item.unit && <span className="text-muted text-xs ml-1">{item.unit}</span>}
                       </td>
-                      <td className="py-4 print:py-3 px-4 text-right text-ink whitespace-nowrap">{formatCurrency(parseFloat(item.unit_price), invoice.currency || invoice.company?.currency)}</td>
-                      <td className="py-4 print:py-3 px-4 pr-4 sm:pr-6 text-right font-semibold text-ink whitespace-nowrap">
+                      <td className="py-4 print:py-2.5 px-4 text-right text-ink whitespace-nowrap">{formatCurrency(parseFloat(item.unit_price), invoice.currency || invoice.company?.currency)}</td>
+                      <td className="py-4 print:py-2.5 px-4 pr-4 sm:pr-6 text-right font-semibold text-ink whitespace-nowrap">
                         {formatCurrency(item.quantity * parseFloat(item.unit_price), invoice.currency || invoice.company?.currency)}
                       </td>
                     </tr>
@@ -478,14 +518,21 @@ export default function PublicInvoicePage({ params }: { params: Promise<{ token:
               </table>
             </div>
 
-              <div className="flex flex-col md:flex-row print:flex print:flex-row justify-between items-start border-t border-line/60 pt-10 gap-8 print:gap-5 print:pt-4 relative z-10">
+              <div className="flex flex-col md:flex-row print:flex print:flex-row justify-between items-start border-t border-line/60 pt-10 gap-8 print:gap-4 print:pt-3 relative z-10">
               
               {/* Terms and Info Section */}
-              <div className="flex-1 min-w-0 print:w-[57%] space-y-8 print:space-y-3.5">
-                {invoice.settings?.invoice_terms && (
+              <div className="flex-1 min-w-0 print:w-[59%] space-y-8 print:space-y-2.5">
+                {showTermsSection && (
                   <div className="print:break-inside-avoid">
-                    <h4 className="text-[11px] font-bold uppercase tracking-widest text-muted mb-3 print:mb-1.5 border-b border-line/60 pb-2 print:pb-1">Terms & Conditions</h4>
-                    <p className="text-sm print:text-xs text-muted whitespace-pre-wrap leading-relaxed">{invoice.settings.invoice_terms}</p>
+                    <h4 className="text-[11px] font-bold uppercase tracking-widest text-muted mb-3 print:mb-1 border-b border-line/60 pb-2 print:pb-1">Terms & Conditions</h4>
+                    <p className="text-sm print:text-xs text-muted whitespace-pre-wrap leading-relaxed">{resolvedTerms}</p>
+                  </div>
+                )}
+
+                {resolvedNotes && resolvedNotes.toLowerCase() !== resolvedTerms.toLowerCase() && (
+                  <div className="print:break-inside-avoid">
+                    <h4 className="text-[11px] font-bold uppercase tracking-widest text-muted mb-2 print:mb-1 border-b border-line/60 pb-1.5 print:pb-1">Service Period & Notes</h4>
+                    <p className="text-sm print:text-xs text-muted whitespace-pre-wrap leading-relaxed">{resolvedNotes}</p>
                   </div>
                 )}
                 
@@ -499,33 +546,36 @@ export default function PublicInvoicePage({ params }: { params: Promise<{ token:
                 />
 
                 {/* Bank Details & QR Codes */}
-                {(invoice.settings?.bank_name || invoice.settings?.invoice_other_information || (invoice.payment_methods && invoice.payment_methods.length > 0)) && (
+                {(invoice.settings?.bank_name || invoice.settings?.invoice_other_information || (pendingAmount > 0 && validQrMethods.length > 0)) && (
                   <div className="print:break-inside-avoid">
-                    <h4 className="text-[11px] font-bold uppercase tracking-widest text-muted mb-3 print:mb-1.5 border-b border-line/60 pb-2 print:pb-1">Payment Details</h4>
+                    <h4 className="text-[11px] font-bold uppercase tracking-widest text-muted mb-3 print:mb-1 border-b border-line/60 pb-2 print:pb-1">Payment Details</h4>
                     
                     {invoice.settings?.invoice_other_information && (
-                      <p className="text-sm print:text-xs text-muted whitespace-pre-wrap leading-relaxed mb-4 print:mb-2">{invoice.settings.invoice_other_information}</p>
+                      <p className="text-sm print:text-xs text-muted whitespace-pre-wrap leading-relaxed mb-4 print:mb-1.5">{invoice.settings.invoice_other_information}</p>
                     )}
                     
-                    <div className="flex flex-col sm:flex-row gap-4 print:gap-3 items-start">
+                    <div className="flex flex-col sm:flex-row sm:flex-wrap gap-4 print:gap-2.5 items-start">
                       {invoice.settings?.bank_name && (
-                        <div className="text-sm print:text-xs text-ink bg-bone/40 p-4 sm:p-5 print:p-3.5 rounded-xl border border-line/60 space-y-2 print:space-y-1 flex-1 min-w-0 w-full sm:w-auto shadow-sm">
-                          <div className="flex gap-2 sm:gap-3"><span className="text-muted w-24 sm:w-28 print:w-24 shrink-0">Bank Name:</span> <span className="font-semibold break-words min-w-0 flex-1">{invoice.settings.bank_name}</span></div>
-                          <div className="flex gap-2 sm:gap-3"><span className="text-muted w-24 sm:w-28 print:w-24 shrink-0">Account Name:</span> <span className="font-semibold break-words min-w-0 flex-1">{invoice.settings.bank_account_name}</span></div>
-                          <div className="flex gap-2 sm:gap-3"><span className="text-muted w-24 sm:w-28 print:w-24 shrink-0">Account No:</span> <span className="font-semibold tabular-nums break-words min-w-0 flex-1">{invoice.settings.bank_account_number}</span></div>
+                        <div className="text-sm print:text-[11px] print:leading-snug text-ink bg-bone/40 p-4 sm:p-5 print:p-3 rounded-xl border border-line/60 space-y-2 print:space-y-1 flex-1 min-w-[240px] w-full sm:w-auto shadow-sm">
+                          <div className="flex gap-2 sm:gap-3"><span className="text-muted w-24 sm:w-28 print:w-[76px] shrink-0 whitespace-nowrap">Bank Name:</span> <span className="font-semibold break-words min-w-0 flex-1">{invoice.settings.bank_name}</span></div>
+                          <div className="flex gap-2 sm:gap-3"><span className="text-muted w-24 sm:w-28 print:w-[76px] shrink-0 whitespace-nowrap">Account Name:</span> <span className="font-semibold break-words min-w-0 flex-1">{invoice.settings.bank_account_name}</span></div>
+                          <div className="flex gap-2 sm:gap-3"><span className="text-muted w-24 sm:w-28 print:w-[76px] shrink-0 whitespace-nowrap">Account No:</span> <span className="font-semibold tabular-nums whitespace-nowrap">{invoice.settings.bank_account_number}</span></div>
                           {invoice.settings.bank_routing_number && (
-                            <div className="flex gap-2 sm:gap-3"><span className="text-muted w-24 sm:w-28 print:w-24 shrink-0">Routing/SWIFT:</span> <span className="font-semibold tabular-nums break-words min-w-0 flex-1">{invoice.settings.bank_routing_number}</span></div>
+                            <div className="flex gap-2 sm:gap-3"><span className="text-muted w-24 sm:w-28 print:w-[76px] shrink-0 whitespace-nowrap">{bankRoutingLabel}</span> <span className="font-semibold tabular-nums whitespace-nowrap">{invoice.settings.bank_routing_number}</span></div>
                           )}
                         </div>
                       )}
 
-                      {/* Display QR codes from custom payment methods compactly */}
-                      {invoice.payment_methods && invoice.payment_methods.length > 0 && invoice.payment_methods.some((m: any) => m.qr_code) && (
+                      {/* Display valid QR codes from custom payment methods compactly */}
+                      {pendingAmount > 0 && validQrMethods.length > 0 && (
                         <div className="flex gap-3 flex-wrap">
-                          {invoice.payment_methods.filter((m: any) => m.qr_code).map((method: any) => (
-                            <div key={method.id} className="flex flex-col items-center bg-bone/40 p-4 print:p-3 rounded-xl border border-line/60 shadow-sm">
-                              <span className="text-[10px] font-bold text-muted uppercase tracking-wider mb-3 print:mb-1.5">{method.title}</span>
-                              <img src={method.qr_code} alt={method.title} loading="eager" decoding="sync" className="w-24 h-24 print:w-20 print:h-20 object-contain bg-white block rounded-lg shadow-sm" />
+                          {validQrMethods.map((method: any) => (
+                            <div key={method.id} className="flex flex-col items-center bg-bone/40 p-4 print:p-2.5 rounded-xl border border-line/60 shadow-sm max-w-[140px]">
+                              <span className="text-[10px] font-bold text-muted uppercase tracking-wider mb-2 print:mb-1 text-center">{method.title}</span>
+                              <img src={method.qr_code} alt={method.title} loading="eager" decoding="sync" className="w-24 h-24 print:w-[72px] print:h-[72px] object-contain bg-white block rounded-lg shadow-sm" />
+                              {method.details && (
+                                <span className="text-[9.5px] text-muted mt-1.5 text-center break-words leading-tight">{method.details}</span>
+                              )}
                             </div>
                           ))}
                         </div>
@@ -535,18 +585,18 @@ export default function PublicInvoicePage({ params }: { params: Promise<{ token:
                 )}
 
                 {invoice.settings?.show_authorised_signatory && (
-                  <div className="pt-8 print:pt-4 print:break-inside-avoid">
+                  <div className="pt-8 print:pt-2.5 print:break-inside-avoid">
                     {invoice.settings?.authorised_signatory_signature ? (
-                      <img src={invoice.settings.authorised_signatory_signature} alt="Authorised Signatory" className="h-14 print:h-11 object-contain mb-3 print:mb-1.5" />
+                      <img src={invoice.settings.authorised_signatory_signature} alt="Authorised Signatory" className="h-14 print:h-10 object-contain mb-3 print:mb-1" />
                     ) : (
-                      <div className="h-14 print:h-10 border-b border-line/60 w-40 mb-3 print:mb-1.5"></div>
+                      <div className="h-14 print:h-9 border-b border-line/60 w-40 mb-3 print:mb-1"></div>
                     )}
                     <p className="text-sm print:text-xs font-bold text-ink uppercase tracking-wider">Authorised Signatory</p>
                   </div>
                 )}
               </div>
 
-              <div className="w-full max-w-sm print:max-w-none print:w-[39%] shrink-0 space-y-4 print:space-y-2.5 print:break-inside-avoid print:mt-0 bg-bone/20 p-5 sm:p-6 print:p-4 rounded-2xl overflow-hidden">
+              <div className="w-full max-w-sm print:max-w-none print:w-[38%] shrink-0 space-y-4 print:space-y-2 print:break-inside-avoid print:mt-0 bg-bone/20 p-5 sm:p-6 print:p-3.5 rounded-2xl overflow-hidden">
                 <div className="flex items-baseline justify-between gap-3 text-muted text-sm font-medium">
                   <span className="whitespace-nowrap shrink-0">Subtotal</span>
                   <span className="text-ink whitespace-nowrap tabular-nums text-right">{formatCurrency(parseFloat(invoice.subtotal), invoice.currency || invoice.company?.currency)}</span>
@@ -556,12 +606,12 @@ export default function PublicInvoicePage({ params }: { params: Promise<{ token:
                   currency={invoice.currency || invoice.company?.currency}
                   rowClassName="flex items-baseline justify-between gap-3 text-muted text-sm font-medium [&>span:last-child]:text-ink [&>span:last-child]:whitespace-nowrap [&>span:last-child]:tabular-nums"
                 />
-                <div className="flex items-baseline justify-between gap-3 text-base sm:text-lg print:text-base font-bold text-ink pt-4 border-t border-line/60">
+                <div className="flex items-baseline justify-between gap-3 text-base sm:text-lg print:text-base font-bold text-ink pt-4 print:pt-2.5 border-t border-line/60">
                   <span className="whitespace-nowrap shrink-0">Total</span>
                   <span className="whitespace-nowrap tabular-nums text-right">{formatCurrency(parseFloat(invoice.total), invoice.currency || invoice.company?.currency)}</span>
                 </div>
                 <div
-                  className={`flex items-baseline justify-between gap-3 text-sm sm:text-base print:text-sm font-bold pt-2 ${
+                  className={`flex items-baseline justify-between gap-3 text-sm sm:text-base print:text-sm font-bold pt-2 print:pt-1 ${
                     receivedAmount > 0 ? "text-emerald-600" : "text-muted"
                   }`}
                 >
@@ -587,7 +637,7 @@ export default function PublicInvoicePage({ params }: { params: Promise<{ token:
                     )}
                   </div>
                 )}
-                <div className="flex items-baseline justify-between gap-3 text-lg sm:text-xl print:text-[17px] font-black text-ink pt-4 border-t border-line/60 mt-2"
+                <div className="flex items-baseline justify-between gap-3 text-lg sm:text-xl print:text-[17px] font-black text-ink pt-4 print:pt-2.5 border-t border-line/60 mt-2 print:mt-1"
                      style={tpl === 'template3' ? { backgroundColor: accentColor, color: 'white', padding: '0.85rem 0.9rem', borderRadius: '0.5rem', marginTop: '1rem', border: 'none' } : {}}
                 >
                   <span className="whitespace-nowrap shrink-0" style={tpl === 'template3' ? { color: 'white' } : {}}>Pending</span>
@@ -596,11 +646,11 @@ export default function PublicInvoicePage({ params }: { params: Promise<{ token:
               </div>
             </div>
             
-            <div className="mt-12 pt-8 print:mt-2 print:pt-2 border-t-2 border-line text-center flex flex-col items-center clear-both w-full" style={{ pageBreakBefore: 'auto' }}>
-              {invoice.settings?.footer_text && (
-                <p className="text-sm font-medium text-muted italic mb-4 print:mb-2">{invoice.settings.footer_text}</p>
+            <div className="mt-12 pt-8 print:mt-2 print:pt-1.5 border-t-2 border-line text-center flex flex-col items-center clear-both w-full print:break-inside-avoid" style={{ pageBreakBefore: 'auto' }}>
+              {resolvedFooter && (
+                <p className="text-sm print:text-xs font-medium text-muted italic mb-4 print:mb-1">{resolvedFooter}</p>
               )}
-              <div className="h-1 w-12 mt-4 print:mt-2 rounded-full" style={{ backgroundColor: accentColor }}></div>
+              <div className="h-1 w-12 mt-4 print:mt-1 rounded-full" style={{ backgroundColor: accentColor }}></div>
             </div>
             
           </div>
