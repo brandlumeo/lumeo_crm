@@ -67,6 +67,8 @@ export default function InvoicesPage() {
 
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editInvoiceId, setEditInvoiceId] = useState<number | null>(null);
+  const [editingCustomerFallback, setEditingCustomerFallback] = useState<any | null>(null);
+  const [editingDealFallback, setEditingDealFallback] = useState<any | null>(null);
   const [newInvoice, setNewInvoice] = useState<{ currency?: string, exchange_rate: number, customer_id: number | null, deal_id: number | null, payment_timing: "fixed" | "on_completion", due_date: string, notes: string, terms: string, items: { name: string, description?: string, quantity: number, unit_price: number, tax_rate: number, tax_category?: string, hsn_sac_code?: string, unit?: string }[] }>({ 
     currency: "", exchange_rate: 1,
     customer_id: null, 
@@ -188,6 +190,17 @@ export default function InvoicesPage() {
 
   const handleEditClick = (invoice: any) => {
     setEditInvoiceId(invoice.id);
+    const resolvedCustomerId =
+      invoice.customer_details?.id ??
+      (typeof invoice.customer === "number" ? invoice.customer : invoice.customer?.id) ??
+      null;
+    const resolvedDealId =
+      invoice.deal_details?.id ??
+      (typeof invoice.deal === "number" ? invoice.deal : invoice.deal?.id) ??
+      null;
+    setEditingCustomerFallback(invoice.customer_details || null);
+    setEditingDealFallback(invoice.deal_details || null);
+
     const combinedText = [
       invoice.terms || "",
       invoice.notes || "",
@@ -197,8 +210,8 @@ export default function InvoicesPage() {
     setNewInvoice({
       currency: invoice.currency || baseCurrency,
       exchange_rate: parseFloat(invoice.exchange_rate || "1") || 1,
-      customer_id: invoice.customer?.id,
-      deal_id: invoice.deal?.id,
+      customer_id: resolvedCustomerId,
+      deal_id: resolvedDealId,
       payment_timing: !invoice.due_date && hasCompletionText ? "on_completion" : "fixed",
       due_date: invoice.due_date || "",
       notes: invoice.notes || "",
@@ -257,8 +270,13 @@ export default function InvoicesPage() {
           toast.success("Invoice updated.");
           setIsModalOpen(false);
           setEditInvoiceId(null);
+          setEditingCustomerFallback(null);
+          setEditingDealFallback(null);
           setNewInvoice({ currency: "", exchange_rate: 1, customer_id: null, deal_id: null, payment_timing: "fixed", due_date: "", notes: "", terms: "", items: [{ name: "", description: "", quantity: 1, unit_price: 0, tax_rate: 0, unit: "" }] });
-        }
+        },
+        onError: (err: any) => {
+          toast.error(err?.response?.data?.detail || "Failed to update invoice.");
+        },
       });
     } else {
       createMutation.mutate(payload, {
@@ -266,7 +284,10 @@ export default function InvoicesPage() {
           toast.success("Invoice created.");
           setIsModalOpen(false);
           setNewInvoice({ currency: "", exchange_rate: 1, customer_id: null, deal_id: null, payment_timing: "fixed", due_date: "", notes: "", terms: "", items: [{ name: "", description: "", quantity: 1, unit_price: 0, tax_rate: 0, unit: "" }] });
-        }
+        },
+        onError: (err: any) => {
+          toast.error(err?.response?.data?.detail || "Failed to create invoice.");
+        },
       });
     }
   };
@@ -326,6 +347,8 @@ export default function InvoicesPage() {
         <button
           onClick={() => {
             setEditInvoiceId(null);
+            setEditingCustomerFallback(null);
+            setEditingDealFallback(null);
             setNewInvoice({ currency: "", exchange_rate: 1, customer_id: null, deal_id: null, payment_timing: "fixed", due_date: "", notes: "", terms: "", items: [{ name: "", description: "", quantity: 1, unit_price: 0, tax_rate: 0, unit: "" }] });
             setTaxSettings(initialTaxSettings(company));
             setIsModalOpen(true);
@@ -693,6 +716,11 @@ export default function InvoicesPage() {
                   className="w-full px-3 py-2 bg-bone border border-line rounded-md text-sm outline-none focus:border-ink transition-colors"
                 >
                   <option value="">Select a customer</option>
+                  {editingCustomerFallback && !customers.some((c: any) => c.id === editingCustomerFallback.id) && (
+                    <option key={editingCustomerFallback.id} value={editingCustomerFallback.id}>
+                      {editingCustomerFallback.name}
+                    </option>
+                  )}
                   {customers.map((c: any) => (
                     <option key={c.id} value={c.id}>{c.name}</option>
                   ))}
@@ -707,6 +735,11 @@ export default function InvoicesPage() {
                   className="w-full px-3 py-2 bg-bone border border-line rounded-md text-sm outline-none focus:border-ink transition-colors"
                 >
                   <option value="">Select a deal</option>
+                  {editingDealFallback && !deals.some((d: any) => d.id === editingDealFallback.id) && (
+                    <option key={editingDealFallback.id} value={editingDealFallback.id}>
+                      {editingDealFallback.title}
+                    </option>
+                  )}
                   {deals.map((d: any) => (
                     <option key={d.id} value={d.id}>{d.title}</option>
                   ))}
