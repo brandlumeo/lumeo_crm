@@ -1322,7 +1322,17 @@ def generate_pdf_response(instance, doc_type="Invoice"):
         issue_date = getattr(instance, 'issue_date', None)
         due_date = getattr(instance, 'due_date', None)
         if issue_date: meta_info += f"<font size=9 color='#6B7280'>Issue Date:</font> <font size=9 color='#111827'>{issue_date}</font><br/>"
-        if due_date: meta_info += f"<font size=9 color='#6B7280'>Due Date:</font> <font size=9 color='#111827'>{due_date}</font><br/>"
+        if due_date:
+            meta_info += f"<font size=9 color='#6B7280'>Due Date:</font> <font size=9 color='#111827'>{due_date}</font><br/>"
+        else:
+            import re as _re
+            _timing_blob = " ".join([
+                getattr(instance, 'terms', None) or "",
+                getattr(instance, 'notes', None) or "",
+                *[getattr(i, 'description', None) or "" for i in instance.items.all()],
+            ])
+            if _re.search(r"\bon\s+completion\b", _timing_blob, _re.IGNORECASE):
+                meta_info += "<font size=9 color='#6B7280'>Payment Timing:</font> <font size=9 color='#111827'>On completion</font><br/>"
     elif doc_type == "Bill":
         issue_date = getattr(instance, 'bill_date', None)
         due_date = getattr(instance, 'due_date', None)

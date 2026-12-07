@@ -166,11 +166,22 @@ function QuotesPageContent() {
     const total = computedSubtotal;
     const half1 = Math.round(total * 0.5);
     const half2 = total - half1;
+    const isExactHalf = Math.abs(half1 - half2) < 0.01;
     setPaymentSchedule([
-      { milestone: "50% Advance — on confirmation, to commence the project", amount: half1 },
-      { milestone: "50% Balance — on completion of the monthly scope", amount: half2 }
+      {
+        milestone: isExactHalf
+          ? "50% Advance — on confirmation, to commence the project"
+          : "Advance — on confirmation, to commence the project",
+        amount: half1,
+      },
+      {
+        milestone: isExactHalf
+          ? "50% Balance — on completion of the monthly scope"
+          : "Balance — on completion of the monthly scope",
+        amount: half2,
+      },
     ]);
-    toast.success("Applied 50% Advance / 50% Balance payment split");
+    toast.success(isExactHalf ? "Applied 50% Advance / 50% Balance payment split" : "Applied Advance / Balance payment split");
   };
 
   const isBrandLumeo = (company?.name || "").toLowerCase().includes("brandlumeo");

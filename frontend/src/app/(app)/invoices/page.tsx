@@ -67,10 +67,11 @@ export default function InvoicesPage() {
 
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editInvoiceId, setEditInvoiceId] = useState<number | null>(null);
-  const [newInvoice, setNewInvoice] = useState<{ currency?: string, exchange_rate: number, customer_id: number | null, deal_id: number | null, due_date: string, notes: string, terms: string, items: { name: string, description?: string, quantity: number, unit_price: number, tax_rate: number, tax_category?: string, hsn_sac_code?: string, unit?: string }[] }>({ 
+  const [newInvoice, setNewInvoice] = useState<{ currency?: string, exchange_rate: number, customer_id: number | null, deal_id: number | null, payment_timing: "fixed" | "on_completion", due_date: string, notes: string, terms: string, items: { name: string, description?: string, quantity: number, unit_price: number, tax_rate: number, tax_category?: string, hsn_sac_code?: string, unit?: string }[] }>({ 
     currency: "", exchange_rate: 1,
     customer_id: null, 
     deal_id: null, 
+    payment_timing: "fixed",
     due_date: "",
     notes: "",
     terms: "",
@@ -187,11 +188,18 @@ export default function InvoicesPage() {
 
   const handleEditClick = (invoice: any) => {
     setEditInvoiceId(invoice.id);
+    const combinedText = [
+      invoice.terms || "",
+      invoice.notes || "",
+      ...(invoice.items || []).map((it: any) => it.description || ""),
+    ].join(" ");
+    const hasCompletionText = /\bon\s+completion\b/i.test(combinedText);
     setNewInvoice({
       currency: invoice.currency || baseCurrency,
       exchange_rate: parseFloat(invoice.exchange_rate || "1") || 1,
       customer_id: invoice.customer?.id,
       deal_id: invoice.deal?.id,
+      payment_timing: !invoice.due_date && hasCompletionText ? "on_completion" : "fixed",
       due_date: invoice.due_date || "",
       notes: invoice.notes || "",
       terms: invoice.terms || "",
@@ -225,14 +233,22 @@ export default function InvoicesPage() {
       payload.exchange_rate = newInvoice.exchange_rate;
     }
     if (newInvoice.deal_id) payload.deal = newInvoice.deal_id;
+    const effectiveDueDate = newInvoice.payment_timing === "on_completion" ? null : (newInvoice.due_date || null);
     if (editInvoiceId) {
-      payload.due_date = newInvoice.due_date || null;
+      payload.due_date = effectiveDueDate;
       payload.notes = newInvoice.notes;
       payload.terms = newInvoice.terms;
     } else {
-      if (newInvoice.due_date) payload.due_date = newInvoice.due_date;
+      if (newInvoice.payment_timing === "on_completion") {
+        payload.due_date = null;
+      } else if (newInvoice.due_date) {
+        payload.due_date = newInvoice.due_date;
+      }
       if (newInvoice.notes.trim()) payload.notes = newInvoice.notes.trim();
       if (newInvoice.terms.trim()) payload.terms = newInvoice.terms.trim();
+      else if (newInvoice.payment_timing === "on_completion") {
+        payload.terms = "Balance payable on completion.";
+      }
     }
     
     if (editInvoiceId) {
@@ -241,7 +257,7 @@ export default function InvoicesPage() {
           toast.success("Invoice updated.");
           setIsModalOpen(false);
           setEditInvoiceId(null);
-          setNewInvoice({ currency: "", exchange_rate: 1, customer_id: null, deal_id: null, due_date: "", notes: "", terms: "", items: [{ name: "", description: "", quantity: 1, unit_price: 0, tax_rate: 0, unit: "" }] });
+          setNewInvoice({ currency: "", exchange_rate: 1, customer_id: null, deal_id: null, payment_timing: "fixed", due_date: "", notes: "", terms: "", items: [{ name: "", description: "", quantity: 1, unit_price: 0, tax_rate: 0, unit: "" }] });
         }
       });
     } else {
@@ -249,7 +265,7 @@ export default function InvoicesPage() {
         onSuccess: () => {
           toast.success("Invoice created.");
           setIsModalOpen(false);
-          setNewInvoice({ currency: "", exchange_rate: 1, customer_id: null, deal_id: null, due_date: "", notes: "", terms: "", items: [{ name: "", description: "", quantity: 1, unit_price: 0, tax_rate: 0, unit: "" }] });
+          setNewInvoice({ currency: "", exchange_rate: 1, customer_id: null, deal_id: null, payment_timing: "fixed", due_date: "", notes: "", terms: "", items: [{ name: "", description: "", quantity: 1, unit_price: 0, tax_rate: 0, unit: "" }] });
         }
       });
     }
@@ -310,7 +326,7 @@ export default function InvoicesPage() {
         <button
           onClick={() => {
             setEditInvoiceId(null);
-            setNewInvoice({ currency: "", exchange_rate: 1, customer_id: null, deal_id: null, due_date: "", notes: "", terms: "", items: [{ name: "", description: "", quantity: 1, unit_price: 0, tax_rate: 0, unit: "" }] });
+            setNewInvoice({ currency: "", exchange_rate: 1, customer_id: null, deal_id: null, payment_timing: "fixed", due_date: "", notes: "", terms: "", items: [{ name: "", description: "", quantity: 1, unit_price: 0, tax_rate: 0, unit: "" }] });
             setTaxSettings(initialTaxSettings(company));
             setIsModalOpen(true);
           }}
@@ -709,28 +725,95 @@ export default function InvoicesPage() {
               />
 
               <div>
-                <label className="block text-sm font-medium text-ink mb-1.5">Due Date (Optional)</label>
-                <div className="flex items-center gap-2">
-                  <input
-                    type="date"
-                    value={newInvoice.due_date}
-                    onChange={(e) => setNewInvoice({ ...newInvoice, due_date: e.target.value })}
-                    className="w-full px-3 py-2 bg-bone border border-line rounded-md text-sm outline-none focus:border-ink transition-colors"
-                  />
-                  {newInvoice.due_date && (
-                    <button
-                      type="button"
-                      onClick={() => setNewInvoice({ ...newInvoice, due_date: "" })}
-                      className="px-2.5 py-2 text-xs text-muted hover:text-ink border border-line rounded-md bg-bone"
-                      title="Clear due date (e.g. milestone-based)"
-                    >
-                      Clear
-                    </button>
-                  )}
+                <label className="block text-sm font-medium text-ink mb-1.5">Payment Timing</label>
+                <div className="grid grid-cols-2 gap-2 mb-2">
+                  <button
+                    type="button"
+                    onClick={() => setNewInvoice({ ...newInvoice, payment_timing: "fixed" })}
+                    className={`px-2.5 py-1.5 text-xs font-medium rounded-md border transition-colors ${
+                      newInvoice.payment_timing === "fixed"
+                        ? "bg-ink text-paper border-ink"
+                        : "bg-bone text-ink border-line hover:bg-bone-2"
+                    }`}
+                  >
+                    Fixed Due Date
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setNewInvoice({ ...newInvoice, payment_timing: "on_completion", due_date: "" })}
+                    className={`px-2.5 py-1.5 text-xs font-medium rounded-md border transition-colors ${
+                      newInvoice.payment_timing === "on_completion"
+                        ? "bg-ink text-paper border-ink"
+                        : "bg-bone text-ink border-line hover:bg-bone-2"
+                    }`}
+                  >
+                    On Completion
+                  </button>
                 </div>
+                {newInvoice.payment_timing === "fixed" ? (
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="date"
+                      value={newInvoice.due_date}
+                      onChange={(e) => setNewInvoice({ ...newInvoice, due_date: e.target.value })}
+                      className="w-full px-3 py-2 bg-bone border border-line rounded-md text-sm outline-none focus:border-ink transition-colors"
+                    />
+                    {newInvoice.due_date && (
+                      <button
+                        type="button"
+                        onClick={() => setNewInvoice({ ...newInvoice, due_date: "" })}
+                        className="px-2.5 py-2 text-xs text-muted hover:text-ink border border-line rounded-md bg-bone"
+                        title="Clear due date"
+                      >
+                        Clear
+                      </button>
+                    )}
+                  </div>
+                ) : (
+                  <p className="text-xs text-muted bg-bone border border-line rounded-md px-3 py-2">
+                    No fixed calendar due date — invoice will display <strong className="text-ink">On completion</strong>.
+                  </p>
+                )}
               </div>
 
               </div>
+
+              {(() => {
+                const textBlob = [
+                  newInvoice.terms,
+                  newInvoice.notes,
+                  ...newInvoice.items.map((it) => it.description || ""),
+                ].join(" ");
+                const hasTimingConflict =
+                  newInvoice.payment_timing === "fixed" &&
+                  Boolean(newInvoice.due_date) &&
+                  /\bon\s+completion\b/i.test(textBlob);
+                const hasApproxHalfText = /\b50%\s*advance\b/i.test(textBlob);
+                if (!hasTimingConflict && !hasApproxHalfText) return null;
+                return (
+                  <div className="p-3 rounded-lg border border-amber-300 bg-amber-50 text-amber-900 text-xs space-y-1.5">
+                    {hasApproxHalfText && (
+                      <div>
+                        Note: Check any <strong>&ldquo;50% advance&rdquo;</strong> wording against exact totals (use e.g. <em>&ldquo;Advance of ₹9,000 received&rdquo;</em> if not an exact 50% split).
+                      </div>
+                    )}
+                    {hasTimingConflict && (
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span>
+                          Wording says <strong>&ldquo;on completion&rdquo;</strong> while Due Date is <strong>{newInvoice.due_date}</strong>.
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setNewInvoice({ ...newInvoice, payment_timing: "on_completion", due_date: "" })}
+                          className="px-2 py-1 rounded bg-amber-900 text-white text-[11px] font-medium hover:opacity-90"
+                        >
+                          Use On Completion (Clear Date)
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
 
               <DocTaxPanel value={taxSettings} onChange={patchTax} docLabel="invoice" />
 

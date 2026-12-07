@@ -339,6 +339,15 @@ export default function PublicInvoicePage({ params }: { params: Promise<{ token:
       resolvedTerms.toLowerCase() !== resolvedFooter.toLowerCase()
   );
   const resolvedNotes = ((invoice as any).notes || "").trim();
+  const isCompletionTriggered =
+    !invoice.due_date &&
+    /\bon\s+completion\b/i.test(
+      [
+        resolvedTerms,
+        resolvedNotes,
+        ...(invoice.items || []).map((i: any) => i.description || ""),
+      ].join(" ")
+    );
   const validQrMethods = (invoice.payment_methods || []).filter(
     (m: any) => m.qr_code && !/\btest\b/i.test(m.title || "")
   );
@@ -472,7 +481,11 @@ export default function PublicInvoicePage({ params }: { params: Promise<{ token:
 
                   <div className="mt-4 print:mt-2 space-y-1 print:space-y-0.5">
                     <p className={`text-sm ${tpl === 'template3' ? 'opacity-90' : 'text-muted'}`}>Issue Date: <span className="font-medium">{invoice.issue_date}</span></p>
-                    {invoice.due_date && <p className={`text-sm ${tpl === 'template3' ? 'opacity-90' : 'text-muted'}`}>Due Date: <span className="font-medium">{invoice.due_date}</span></p>}
+                    {invoice.due_date ? (
+                      <p className={`text-sm ${tpl === 'template3' ? 'opacity-90' : 'text-muted'}`}>Due Date: <span className="font-medium">{invoice.due_date}</span></p>
+                    ) : isCompletionTriggered ? (
+                      <p className={`text-sm ${tpl === 'template3' ? 'opacity-90' : 'text-muted'}`}>Payment Timing: <span className="font-medium">On completion</span></p>
+                    ) : null}
                   </div>
                   {tpl !== 'template3' && (
                     <div className="h-0.5 w-12 ml-auto mt-6 print:mt-2 rounded-full" style={{ backgroundColor: accentColor }}></div>
@@ -503,7 +516,11 @@ export default function PublicInvoicePage({ params }: { params: Promise<{ token:
                 <div className="text-right">
                   <div className="space-y-1">
                     <p className="text-sm text-muted">Issue Date: <span className="font-medium text-ink">{invoice.issue_date}</span></p>
-                    {invoice.due_date && <p className="text-sm text-muted">Due Date: <span className="font-medium text-ink">{invoice.due_date}</span></p>}
+                    {invoice.due_date ? (
+                      <p className="text-sm text-muted">Due Date: <span className="font-medium text-ink">{invoice.due_date}</span></p>
+                    ) : isCompletionTriggered ? (
+                      <p className="text-sm text-muted">Payment Timing: <span className="font-medium text-ink">On completion</span></p>
+                    ) : null}
                     {invoice.settings?.show_project_on_invoice && invoice.deal_details && (
                       <p className="text-sm text-muted">Project/Deal: <span className="font-medium text-ink">{invoice.deal_details.title}</span></p>
                     )}
