@@ -361,12 +361,12 @@ export default function PublicQuotePage({ params }: { params: Promise<{ token: s
                     
                     <div className="flex flex-col sm:flex-row gap-4 items-start">
                       {settings?.bank_name && (
-                        <div className="text-xs text-muted bg-bone/30 p-4 rounded-lg border border-line space-y-1.5 flex-1 w-full sm:w-auto">
-                          <div className="flex gap-2 sm:gap-4"><span className="font-medium w-28 shrink-0">Bank Name:</span> <span className="break-words flex-1">{settings.bank_name}</span></div>
-                          <div className="flex gap-2 sm:gap-4"><span className="font-medium w-28 shrink-0">Account Name:</span> <span className="break-words flex-1">{settings.bank_account_name}</span></div>
-                          <div className="flex gap-2 sm:gap-4"><span className="font-medium w-28 shrink-0">Account No:</span> <span className="break-all flex-1">{settings.bank_account_number}</span></div>
+                        <div className="text-xs text-muted bg-bone/30 p-4 rounded-lg border border-line space-y-1.5 flex-1 min-w-0 w-full sm:w-auto">
+                          <div className="flex gap-2 sm:gap-3"><span className="font-medium w-24 sm:w-28 print:w-24 shrink-0">Bank Name:</span> <span className="break-words min-w-0 flex-1">{settings.bank_name}</span></div>
+                          <div className="flex gap-2 sm:gap-3"><span className="font-medium w-24 sm:w-28 print:w-24 shrink-0">Account Name:</span> <span className="break-words min-w-0 flex-1">{settings.bank_account_name}</span></div>
+                          <div className="flex gap-2 sm:gap-3"><span className="font-medium w-24 sm:w-28 print:w-24 shrink-0">Account No:</span> <span className="tabular-nums break-words min-w-0 flex-1">{settings.bank_account_number}</span></div>
                           {settings.bank_routing_number && (
-                            <div className="flex gap-2 sm:gap-4"><span className="font-medium w-28 shrink-0">Routing/SWIFT:</span> <span className="break-all flex-1">{settings.bank_routing_number}</span></div>
+                            <div className="flex gap-2 sm:gap-3"><span className="font-medium w-24 sm:w-28 print:w-24 shrink-0">Routing/SWIFT:</span> <span className="tabular-nums break-words min-w-0 flex-1">{settings.bank_routing_number}</span></div>
                           )}
                         </div>
                       )}
@@ -386,17 +386,17 @@ export default function PublicQuotePage({ params }: { params: Promise<{ token: s
                 )}
               </div>
 
-              <div className="w-full max-w-sm print:max-w-none print:w-[35%] shrink-0 space-y-3 print:break-inside-avoid print:mt-0">
-                <div className="flex justify-between text-muted">
-                  <span>Subtotal</span>
-                  <span>{formatCurrency(parseFloat(quote.subtotal), quote.currency || quote.company?.currency)}</span>
+              <div className="w-full max-w-sm print:max-w-none print:w-[39%] shrink-0 space-y-3 print:break-inside-avoid print:mt-0 overflow-hidden">
+                <div className="flex items-baseline justify-between gap-3 text-muted">
+                  <span className="whitespace-nowrap shrink-0">Subtotal</span>
+                  <span className="whitespace-nowrap tabular-nums text-right">{formatCurrency(parseFloat(quote.subtotal), quote.currency || quote.company?.currency)}</span>
                 </div>
-                <DocTaxBreakdown doc={quote} currency={quote.currency || quote.company?.currency} rowClassName="flex justify-between text-muted" />
-                <div className="flex justify-between text-xl font-bold text-ink pt-4 border-t-2 border-line"
-                     style={tpl === 'template3' ? { backgroundColor: accentColor, color: 'white', padding: '1rem', borderRadius: '0.5rem', marginTop: '1rem', border: 'none' } : {}}
+                <DocTaxBreakdown doc={quote} currency={quote.currency || quote.company?.currency} rowClassName="flex items-baseline justify-between gap-3 text-muted [&>span:last-child]:whitespace-nowrap [&>span:last-child]:tabular-nums" />
+                <div className="flex items-baseline justify-between gap-3 text-lg sm:text-xl print:text-[17px] font-bold text-ink pt-4 border-t-2 border-line"
+                     style={tpl === 'template3' ? { backgroundColor: accentColor, color: 'white', padding: '0.85rem 0.9rem', borderRadius: '0.5rem', marginTop: '1rem', border: 'none' } : {}}
                 >
-                  <span style={tpl === 'template3' ? { color: 'white' } : {}}>Total</span>
-                  <span style={tpl === 'template3' ? { color: 'white' } : {}}>{formatCurrency(parseFloat(quote.total), quote.currency || quote.company?.currency)}</span>
+                  <span className="whitespace-nowrap shrink-0" style={tpl === 'template3' ? { color: 'white' } : {}}>Total</span>
+                  <span className="whitespace-nowrap tabular-nums text-right" style={tpl === 'template3' ? { color: 'white' } : {}}>{formatCurrency(parseFloat(quote.total), quote.currency || quote.company?.currency)}</span>
                 </div>
               </div>
             </div>

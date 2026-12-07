@@ -465,10 +465,10 @@ export default function PublicInvoicePage({ params }: { params: Promise<{ token:
               </table>
             </div>
 
-              <div className="flex flex-col md:flex-row print:flex print:flex-row justify-between border-t border-line/60 pt-10 gap-8 print:gap-6 print:pt-6 relative z-10">
+              <div className="flex flex-col md:flex-row print:flex print:flex-row justify-between border-t border-line/60 pt-10 gap-8 print:gap-5 print:pt-6 relative z-10">
               
               {/* Terms and Info Section */}
-              <div className="flex-1 print:w-[60%] space-y-8 print:space-y-6">
+              <div className="flex-1 min-w-0 print:w-[57%] space-y-8 print:space-y-6">
                 {invoice.settings?.invoice_terms && (
                   <div className="print:break-inside-avoid">
                     <h4 className="text-[11px] font-bold uppercase tracking-widest text-muted mb-3 border-b border-line/60 pb-2">Terms & Conditions</h4>
@@ -496,12 +496,12 @@ export default function PublicInvoicePage({ params }: { params: Promise<{ token:
                     
                     <div className="flex flex-col sm:flex-row gap-4 items-start">
                       {invoice.settings?.bank_name && (
-                        <div className="text-sm text-ink bg-bone/40 p-5 rounded-xl border border-line/60 space-y-2 flex-1 w-full sm:w-auto shadow-sm">
-                          <div className="flex gap-2 sm:gap-4"><span className="text-muted w-28 shrink-0">Bank Name:</span> <span className="font-semibold break-words flex-1">{invoice.settings.bank_name}</span></div>
-                          <div className="flex gap-2 sm:gap-4"><span className="text-muted w-28 shrink-0">Account Name:</span> <span className="font-semibold break-words flex-1">{invoice.settings.bank_account_name}</span></div>
-                          <div className="flex gap-2 sm:gap-4"><span className="text-muted w-28 shrink-0">Account No:</span> <span className="font-semibold break-all flex-1">{invoice.settings.bank_account_number}</span></div>
+                        <div className="text-sm print:text-xs text-ink bg-bone/40 p-4 sm:p-5 print:p-4 rounded-xl border border-line/60 space-y-2 flex-1 min-w-0 w-full sm:w-auto shadow-sm">
+                          <div className="flex gap-2 sm:gap-3"><span className="text-muted w-24 sm:w-28 print:w-24 shrink-0">Bank Name:</span> <span className="font-semibold break-words min-w-0 flex-1">{invoice.settings.bank_name}</span></div>
+                          <div className="flex gap-2 sm:gap-3"><span className="text-muted w-24 sm:w-28 print:w-24 shrink-0">Account Name:</span> <span className="font-semibold break-words min-w-0 flex-1">{invoice.settings.bank_account_name}</span></div>
+                          <div className="flex gap-2 sm:gap-3"><span className="text-muted w-24 sm:w-28 print:w-24 shrink-0">Account No:</span> <span className="font-semibold tabular-nums break-words min-w-0 flex-1">{invoice.settings.bank_account_number}</span></div>
                           {invoice.settings.bank_routing_number && (
-                            <div className="flex gap-2 sm:gap-4"><span className="text-muted w-28 shrink-0">Routing/SWIFT:</span> <span className="font-semibold break-all flex-1">{invoice.settings.bank_routing_number}</span></div>
+                            <div className="flex gap-2 sm:gap-3"><span className="text-muted w-24 sm:w-28 print:w-24 shrink-0">Routing/SWIFT:</span> <span className="font-semibold tabular-nums break-words min-w-0 flex-1">{invoice.settings.bank_routing_number}</span></div>
                           )}
                         </div>
                       )}
@@ -533,31 +533,31 @@ export default function PublicInvoicePage({ params }: { params: Promise<{ token:
                 )}
               </div>
 
-              <div className="w-full max-w-sm print:max-w-none print:w-[35%] shrink-0 space-y-4 print:break-inside-avoid print:mt-0 bg-bone/20 p-6 rounded-2xl">
-                <div className="flex justify-between text-muted text-sm font-medium">
-                  <span>Subtotal</span>
-                  <span className="text-ink">{formatCurrency(parseFloat(invoice.subtotal), invoice.currency || invoice.company?.currency)}</span>
+              <div className="w-full max-w-sm print:max-w-none print:w-[39%] shrink-0 space-y-4 print:space-y-3 print:break-inside-avoid print:mt-0 bg-bone/20 p-5 sm:p-6 print:p-5 rounded-2xl overflow-hidden">
+                <div className="flex items-baseline justify-between gap-3 text-muted text-sm font-medium">
+                  <span className="whitespace-nowrap shrink-0">Subtotal</span>
+                  <span className="text-ink whitespace-nowrap tabular-nums text-right">{formatCurrency(parseFloat(invoice.subtotal), invoice.currency || invoice.company?.currency)}</span>
                 </div>
                 <DocTaxBreakdown
                   doc={invoice}
                   currency={invoice.currency || invoice.company?.currency}
-                  rowClassName="flex justify-between text-muted text-sm font-medium [&>span:last-child]:text-ink"
+                  rowClassName="flex items-baseline justify-between gap-3 text-muted text-sm font-medium [&>span:last-child]:text-ink [&>span:last-child]:whitespace-nowrap [&>span:last-child]:tabular-nums"
                 />
-                <div className="flex justify-between text-lg font-bold text-ink pt-4 border-t border-line/60">
-                  <span>Total</span>
-                  <span>{formatCurrency(parseFloat(invoice.total), invoice.currency || invoice.company?.currency)}</span>
+                <div className="flex items-baseline justify-between gap-3 text-base sm:text-lg print:text-base font-bold text-ink pt-4 border-t border-line/60">
+                  <span className="whitespace-nowrap shrink-0">Total</span>
+                  <span className="whitespace-nowrap tabular-nums text-right">{formatCurrency(parseFloat(invoice.total), invoice.currency || invoice.company?.currency)}</span>
                 </div>
                 {parseFloat(invoice.amount_paid || "0") > 0 && (
-                  <div className="flex justify-between text-emerald-600 font-bold pt-2">
-                    <span>Amount Paid</span>
-                    <span>{formatCurrency(parseFloat(invoice.amount_paid || "0"), invoice.currency || invoice.company?.currency)}</span>
+                  <div className="flex items-baseline justify-between gap-3 text-sm sm:text-base print:text-sm text-emerald-600 font-bold pt-2">
+                    <span className="whitespace-nowrap shrink-0">Amount Paid</span>
+                    <span className="whitespace-nowrap tabular-nums text-right">{formatCurrency(parseFloat(invoice.amount_paid || "0"), invoice.currency || invoice.company?.currency)}</span>
                   </div>
                 )}
-                <div className="flex justify-between text-2xl font-black text-ink pt-5 border-t border-line/60 mt-2"
-                     style={tpl === 'template3' ? { backgroundColor: accentColor, color: 'white', padding: '1rem', borderRadius: '0.5rem', marginTop: '1rem', border: 'none' } : {}}
+                <div className="flex items-baseline justify-between gap-3 text-lg sm:text-xl print:text-[17px] font-black text-ink pt-4 border-t border-line/60 mt-2"
+                     style={tpl === 'template3' ? { backgroundColor: accentColor, color: 'white', padding: '0.85rem 0.9rem', borderRadius: '0.5rem', marginTop: '1rem', border: 'none' } : {}}
                 >
-                  <span style={tpl === 'template3' ? { color: 'white' } : {}}>Amount Due</span>
-                  <span style={tpl === 'template3' ? { color: 'white' } : {}}>{formatCurrency(parseFloat(invoice.amount_due || invoice.total), invoice.currency || invoice.company?.currency)}</span>
+                  <span className="whitespace-nowrap shrink-0" style={tpl === 'template3' ? { color: 'white' } : {}}>Amount Due</span>
+                  <span className="whitespace-nowrap tabular-nums text-right" style={tpl === 'template3' ? { color: 'white' } : {}}>{formatCurrency(parseFloat(invoice.amount_due ?? invoice.total), invoice.currency || invoice.company?.currency)}</span>
                 </div>
               </div>
             </div>
