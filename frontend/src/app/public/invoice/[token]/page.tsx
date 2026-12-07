@@ -37,6 +37,11 @@ export default function PublicInvoicePage({ params }: { params: Promise<{ token:
   const verifyMutation = useVerifyPublicInvoicePayment();
   const paypalPayMutation = usePaypalPayPublicInvoice();
   const verifyPaypalMutation = useVerifyPaypalPublicInvoicePayment();
+  const [logoFailed, setLogoFailed] = useState(false);
+
+  useEffect(() => {
+    setLogoFailed(false);
+  }, [invoice?.settings?.invoice_logo]);
 
   // Verify PayPal if returning from checkout
   useEffect(() => {
@@ -66,11 +71,48 @@ export default function PublicInvoicePage({ params }: { params: Promise<{ token:
     if (invoice) {
       document.title = `Invoice_${invoice.invoice_number}`;
     }
-    if (shouldPrint && invoice && !isLoading) {
-      setTimeout(() => {
+    if (!shouldPrint || !invoice || isLoading) return;
+
+    let cancelled = false;
+    const waitAndPrint = async () => {
+      // Wait for web fonts and a short paint tick so QR / logo <img> tags are in the DOM
+      await new Promise((r) => setTimeout(r, 350));
+      if (cancelled) return;
+
+      try {
+        if ((document as any).fonts?.ready) {
+          await Promise.race([
+            (document as any).fonts.ready,
+            new Promise((r) => setTimeout(r, 1500)),
+          ]);
+        }
+        const imgs = Array.from(document.images || []);
+        await Promise.race([
+          Promise.all(
+            imgs.map((img) =>
+              img.complete
+                ? Promise.resolve()
+                : new Promise<void>((resolve) => {
+                    img.addEventListener("load", () => resolve(), { once: true });
+                    img.addEventListener("error", () => resolve(), { once: true });
+                  })
+            )
+          ),
+          new Promise((r) => setTimeout(r, 4000)),
+        ]);
+      } catch {
+        // Proceed to print even if image readiness check fails
+      }
+
+      if (!cancelled) {
         window.print();
-      }, 800); // Give images and fonts a moment to load before printing
-    }
+      }
+    };
+
+    waitAndPrint();
+    return () => {
+      cancelled = true;
+    };
   }, [shouldPrint, invoice, isLoading]);
 
   // ── Font & Scale ────────────────────────────────────────────────
@@ -354,8 +396,15 @@ export default function PublicInvoicePage({ params }: { params: Promise<{ token:
           {tpl === 'template4' && (
             <div className="md:w-1/3 print:w-1/3 p-8 md:p-12 text-white flex flex-col justify-between" style={{ backgroundColor: '#1e293b' }}>
               <div className="flex flex-col items-start">
-                {invoice.settings?.invoice_logo ? (
-                  <img src={invoice.settings.invoice_logo} alt="Company Logo" className="max-h-24 max-w-[250px] w-auto object-contain object-left mb-8 bg-white p-2 rounded self-start" />
+                {invoice.settings?.invoice_logo && !logoFailed ? (
+                  <img
+                    src={invoice.settings.invoice_logo}
+                    alt="Company Logo"
+                    loading="eager"
+                    decoding="sync"
+                    onError={() => setLogoFailed(true)}
+                    className="max-h-24 max-w-[250px] w-auto object-contain object-left mb-8 bg-white p-2 rounded self-start"
+                  />
                 ) : (
                   <h1 className="text-3xl font-bold mb-8">{invoice.company?.name || "Company"}</h1>
                 )}
@@ -394,8 +443,16 @@ export default function PublicInvoicePage({ params }: { params: Promise<{ token:
                    style={tpl === 'template3' ? { backgroundColor: accentColor, margin: '-3rem -3rem 2rem -3rem', padding: '3rem', color: 'white' } : {}}
               >
                 <div className="flex flex-col items-start">
-                  {invoice.settings?.invoice_logo ? (
-                    <img src={invoice.settings.invoice_logo} alt="Company Logo" className="max-h-24 print:max-h-14 max-w-[250px] w-auto object-contain object-left mb-4 print:mb-1.5 self-start" style={tpl === 'template3' ? { filter: 'brightness(0) invert(1)' } : {}} />
+                  {invoice.settings?.invoice_logo && !logoFailed ? (
+                    <img
+                      src={invoice.settings.invoice_logo}
+                      alt="Company Logo"
+                      loading="eager"
+                      decoding="sync"
+                      onError={() => setLogoFailed(true)}
+                      className="max-h-24 print:max-h-14 max-w-[250px] w-auto object-contain object-left mb-4 print:mb-1.5 self-start"
+                      style={tpl === 'template3' ? { filter: 'brightness(0) invert(1)' } : {}}
+                    />
                   ) : (
                     <h1 className="text-4xl md:text-5xl print:text-3xl font-bold mb-2 print:mb-1 tracking-tight">{invoiceTitle(invoice)}</h1>
                   )}
