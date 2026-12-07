@@ -1,10 +1,11 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useInvoices, useCreateInvoice, useUpdateInvoice, useDeleteInvoice, useCustomerPage, useDealPage, useCurrentCompany, useAddInvoicePayment, useUnits } from "@/lib/queries";
 import { downloadInvoicePdf, downloadReceiptPdf } from "@/lib/api";
-import { FileText, Plus, Search, Loader2, Copy, Check, ExternalLink, Download, Trash2, DollarSign, Edit2, Receipt } from "lucide-react";
+import { FileText, Plus, Search, Loader2, Copy, Check, ExternalLink, Download, Trash2, DollarSign, Edit2, Receipt, CheckCircle2, Clock, AlertCircle, Wallet, X } from "lucide-react";
 import Link from "next/link";
+import { toast } from "sonner";
 import { formatCurrency } from "@/lib/utils";
 import { CurrencyPicker } from "@/components/currency-picker";
 import { ShareButton } from "@/components/share-button";
@@ -21,6 +22,36 @@ import {
   taxSettingsFromDoc,
   type DocTaxSettings,
 } from "@/lib/tax";
+
+type InvoiceFilterTab = "all" | "pending" | "partially_paid" | "received" | "overdue" | "draft" | "void";
+
+function getInvoicePaymentMetrics(invoice: any) {
+  const total = parseFloat(invoice.total || "0") || 0;
+  const rawPaid = parseFloat(invoice.amount_paid || "0") || 0;
+  const rawDue = parseFloat(invoice.amount_due ?? invoice.total ?? "0") || 0;
+
+  if (invoice.status === "void") {
+    return { total, received: 0, pending: 0, isOverdue: false, pct: 0 };
+  }
+
+  if (invoice.status === "paid" && rawPaid <= 0) {
+    return { total, received: total, pending: 0, isOverdue: false, pct: total > 0 ? 100 : 0 };
+  }
+
+  const received = Math.max(rawPaid, 0);
+  const pending = Math.max(rawDue, 0);
+  const todayStr = new Date().toISOString().slice(0, 10);
+  const isOverdue =
+    invoice.status === "overdue" ||
+    (Boolean(invoice.due_date) &&
+      invoice.due_date < todayStr &&
+      pending > 0 &&
+      invoice.status !== "draft" &&
+      invoice.status !== "paid");
+  const pct = total > 0 ? Math.min(100, Math.round((received / total) * 100)) : 0;
+
+  return { total, received, pending, isOverdue, pct };
+}
 
 export default function InvoicesPage() {
   const { data: company } = useCurrentCompany();
@@ -57,10 +88,97 @@ export default function InvoicesPage() {
   const [selectedInvoice, setSelectedInvoice] = useState<any>(null);
   const [isPaymentModalOpen, setIsPaymentModalOpen] = useState(false);
   const [newPayment, setNewPayment] = useState({ amount: 0, payment_method: "Bank Transfer", transaction_id: "", notes: "" });
+  const [statusFilter, setStatusFilter] = useState<InvoiceFilterTab>("all");
+  const [searchQuery, setSearchQuery] = useState("");
 
   const invoices = data?.results || [];
   const customers = customerData?.results || [];
   const deals = dealData?.results || [];
+
+  const { kpis, counts, filteredInvoices } = useMemo(() => {
+    let totalBilled = 0;
+    let totalReceived = 0;
+    let totalPending = 0;
+    let totalOverdue = 0;
+    let activeCount = 0;
+    let pendingCount = 0;
+    let partiallyPaidCount = 0;
+    let receivedCount = 0;
+    let overdueCount = 0;
+    let draftCount = 0;
+    let voidCount = 0;
+
+    for (const inv of invoices) {
+      const m = getInvoicePaymentMetrics(inv);
+      const fx = parseFloat(String((inv as any).exchange_rate || "1")) || 1;
+
+      if (inv.status === "void") {
+        voidCount++;
+      } else {
+        activeCount++;
+        totalBilled += m.total * fx;
+        totalReceived += m.received * fx;
+        totalPending += m.pending * fx;
+        if (m.isOverdue) {
+          totalOverdue += m.pending * fx;
+          overdueCount++;
+        }
+        if (inv.status === "draft") {
+          draftCount++;
+        } else if (m.pending <= 0 || inv.status === "paid") {
+          receivedCount++;
+        } else {
+          pendingCount++;
+          if (inv.status === "partially_paid" || m.received > 0) {
+            partiallyPaidCount++;
+          }
+        }
+      }
+    }
+
+    const q = searchQuery.trim().toLowerCase();
+    const filtered = invoices.filter((inv: any) => {
+      const m = getInvoicePaymentMetrics(inv);
+      if (statusFilter === "pending") {
+        if (inv.status === "void" || inv.status === "draft" || inv.status === "paid" || m.pending <= 0) return false;
+      } else if (statusFilter === "partially_paid") {
+        if (inv.status !== "partially_paid" && !(m.received > 0 && m.pending > 0 && inv.status !== "void")) return false;
+      } else if (statusFilter === "received") {
+        if (inv.status === "void" || inv.status === "draft" || (inv.status !== "paid" && m.pending > 0)) return false;
+      } else if (statusFilter === "overdue") {
+        if (!m.isOverdue) return false;
+      } else if (statusFilter === "draft") {
+        if (inv.status !== "draft") return false;
+      } else if (statusFilter === "void") {
+        if (inv.status !== "void") return false;
+      }
+
+      if (!q) return true;
+      return (
+        (inv.invoice_number || "").toLowerCase().includes(q) ||
+        (inv.customer_details?.name || "").toLowerCase().includes(q) ||
+        (inv.customer_details?.company_name || "").toLowerCase().includes(q) ||
+        (inv.deal_details?.title || "").toLowerCase().includes(q)
+      );
+    });
+
+    const collectionRate = totalBilled > 0 ? Math.round((totalReceived / totalBilled) * 100) : 0;
+
+    return {
+      kpis: { totalBilled, totalReceived, totalPending, totalOverdue, collectionRate },
+      counts: {
+        all: invoices.length,
+        active: activeCount,
+        pending: pendingCount,
+        partially_paid: partiallyPaidCount,
+        received: receivedCount,
+        overdue: overdueCount,
+        draft: draftCount,
+        void: voidCount,
+      },
+      filteredInvoices: filtered,
+    };
+  }, [invoices, statusFilter, searchQuery]);
   
   const { data: unitsData } = useUnits();
   const units = Array.isArray(unitsData) ? unitsData : (unitsData as any)?.results || [];
@@ -124,7 +242,13 @@ export default function InvoicesPage() {
   };
 
   const handleStatusChange = (id: number, status: string) => {
-    updateMutation.mutate({ id, payload: { status } });
+    updateMutation.mutate(
+      { id, payload: { status } },
+      {
+        onSuccess: () => toast.success(`Invoice status updated to ${status.replace("_", " ")}.`),
+        onError: () => toast.error("Failed to update invoice status."),
+      }
+    );
   };
 
   const copyToClipboard = (token: string) => {
@@ -137,23 +261,37 @@ export default function InvoicesPage() {
   const handleAddPayment = (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedInvoice || newPayment.amount <= 0) return;
-    
-    addPaymentMutation.mutate({ id: selectedInvoice.id, payload: newPayment }, {
-      onSuccess: () => {
-        setIsPaymentModalOpen(false);
-        setNewPayment({ amount: 0, payment_method: "Bank Transfer", transaction_id: "", notes: "" });
-        setSelectedInvoice(null);
+
+    addPaymentMutation.mutate(
+      { id: selectedInvoice.id, payload: newPayment },
+      {
+        onSuccess: () => {
+          toast.success("Payment recorded and receipt generated.");
+          setIsPaymentModalOpen(false);
+          setNewPayment({ amount: 0, payment_method: "Bank Transfer", transaction_id: "", notes: "" });
+          setSelectedInvoice(null);
+        },
+        onError: (err: any) => {
+          toast.error(err?.response?.data?.error || err?.response?.data?.detail || "Failed to record payment.");
+        },
       }
-    });
+    );
+  };
+
+  const openPaymentModal = (invoice: any) => {
+    const m = getInvoicePaymentMetrics(invoice);
+    setSelectedInvoice(invoice);
+    setNewPayment({ amount: m.pending > 0 ? m.pending : 0, payment_method: "Bank Transfer", transaction_id: "", notes: "" });
+    setIsPaymentModalOpen(true);
   };
 
   return (
     <>
-      <div className="p-4 sm:p-6 md:p-8 w-full min-w-0 max-w-6xl mx-auto space-y-6 sm:space-y-8 animate-fade-in">
+      <div className="p-4 sm:p-6 md:p-8 w-full min-w-0 max-w-[1400px] mx-auto space-y-6 animate-fade-in">
         <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-semibold text-ink">Invoices</h1>
-          <p className="text-muted text-sm mt-1">Bill your clients and collect e-signatures or payments securely.</p>
+        <div className="min-w-0">
+          <h1 className="text-2xl font-semibold text-ink">Invoices & Collections</h1>
+          <p className="text-muted text-sm mt-1">Track billed totals, received payments, pending balances, and client receipts.</p>
         </div>
         <button
           onClick={() => {
@@ -162,22 +300,142 @@ export default function InvoicesPage() {
             setTaxSettings(initialTaxSettings(company));
             setIsModalOpen(true);
           }}
-          className="bg-ink text-paper px-4 py-2 rounded-lg text-sm font-medium hover:opacity-90 transition-opacity flex items-center justify-center gap-2 shadow-sm w-full sm:w-auto"
+          className="bg-ink text-paper px-4 py-2 rounded-lg text-sm font-medium hover:opacity-90 transition-opacity flex items-center justify-center gap-2 shadow-sm w-full sm:w-auto shrink-0"
         >
           <Plus className="w-4 h-4" />
           New Invoice
         </button>
       </div>
 
-      <div className="bg-bone border border-line rounded-xl overflow-hidden shadow-sm">
-        <div className="p-4 border-b border-line flex flex-col sm:flex-row items-center gap-3 bg-bone-2">
-          <div className="relative w-full flex-1 sm:max-w-md">
+      {/* ── Received & Pending KPI Summary Cards ────────────────────────────── */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3.5 w-full min-w-0">
+        <button
+          type="button"
+          onClick={() => setStatusFilter("all")}
+          className={`text-left p-4 sm:p-5 rounded-xl border transition-all bg-paper shadow-2xs min-w-0 flex items-center gap-3.5 cursor-pointer ${
+            statusFilter === "all" ? "border-ink/40 ring-1 ring-ink/10" : "border-line hover:border-ink/30"
+          }`}
+        >
+          <div className="w-10 h-10 rounded-lg bg-bone border border-line flex items-center justify-center shrink-0">
+            <Wallet className="w-5 h-5 text-ink" />
+          </div>
+          <div className="min-w-0">
+            <div className="text-[11px] font-semibold uppercase tracking-wider text-muted">Total Billed</div>
+            <div className="text-xl font-bold text-ink tabular-nums truncate mt-0.5">
+              {formatCurrency(kpis.totalBilled, baseCurrency)}
+            </div>
+            <div className="text-[11px] text-muted mt-0.5">{counts.active} active invoices</div>
+          </div>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setStatusFilter("received")}
+          className={`text-left p-4 sm:p-5 rounded-xl border transition-all bg-paper shadow-2xs min-w-0 flex items-center gap-3.5 cursor-pointer ${
+            statusFilter === "received" ? "border-emerald-500 ring-1 ring-emerald-500/20" : "border-line hover:border-emerald-300"
+          }`}
+        >
+          <div className="w-10 h-10 rounded-lg bg-emerald-50 border border-emerald-200 flex items-center justify-center shrink-0">
+            <CheckCircle2 className="w-5 h-5 text-emerald-700" />
+          </div>
+          <div className="min-w-0">
+            <div className="text-[11px] font-semibold uppercase tracking-wider text-emerald-700">Received</div>
+            <div className="text-xl font-bold text-emerald-700 tabular-nums truncate mt-0.5">
+              {formatCurrency(kpis.totalReceived, baseCurrency)}
+            </div>
+            <div className="text-[11px] text-muted mt-0.5">{kpis.collectionRate}% collected • {counts.received} settled</div>
+          </div>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setStatusFilter("pending")}
+          className={`text-left p-4 sm:p-5 rounded-xl border transition-all bg-paper shadow-2xs min-w-0 flex items-center gap-3.5 cursor-pointer ${
+            statusFilter === "pending" ? "border-amber-500 ring-1 ring-amber-500/20" : "border-line hover:border-amber-300"
+          }`}
+        >
+          <div className="w-10 h-10 rounded-lg bg-amber-50 border border-amber-200 flex items-center justify-center shrink-0">
+            <Clock className="w-5 h-5 text-amber-700" />
+          </div>
+          <div className="min-w-0">
+            <div className="text-[11px] font-semibold uppercase tracking-wider text-amber-700">Pending Balance</div>
+            <div className="text-xl font-bold text-amber-700 tabular-nums truncate mt-0.5">
+              {formatCurrency(kpis.totalPending, baseCurrency)}
+            </div>
+            <div className="text-[11px] text-muted mt-0.5">{counts.pending} awaiting payment</div>
+          </div>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setStatusFilter("overdue")}
+          className={`text-left p-4 sm:p-5 rounded-xl border transition-all bg-paper shadow-2xs min-w-0 flex items-center gap-3.5 cursor-pointer ${
+            statusFilter === "overdue" ? "border-rose-500 ring-1 ring-rose-500/20" : "border-line hover:border-rose-300"
+          }`}
+        >
+          <div className="w-10 h-10 rounded-lg bg-rose-50 border border-rose-200 flex items-center justify-center shrink-0">
+            <AlertCircle className="w-5 h-5 text-rose-700" />
+          </div>
+          <div className="min-w-0">
+            <div className="text-[11px] font-semibold uppercase tracking-wider text-rose-700">Overdue</div>
+            <div className="text-xl font-bold text-rose-700 tabular-nums truncate mt-0.5">
+              {formatCurrency(kpis.totalOverdue, baseCurrency)}
+            </div>
+            <div className="text-[11px] text-muted mt-0.5">{counts.overdue} past due</div>
+          </div>
+        </button>
+      </div>
+
+      <div className="bg-paper border border-line rounded-xl overflow-hidden shadow-sm w-full min-w-0">
+        <div className="p-4 border-b border-line flex flex-col lg:flex-row lg:items-center justify-between gap-3 bg-bone-2">
+          <div className="flex items-center gap-1.5 flex-wrap">
+            {(
+              [
+                { id: "all", label: "All", count: counts.all },
+                { id: "pending", label: "Pending", count: counts.pending },
+                { id: "partially_paid", label: "Partially Paid", count: counts.partially_paid },
+                { id: "received", label: "Received", count: counts.received },
+                { id: "overdue", label: "Overdue", count: counts.overdue },
+                { id: "draft", label: "Draft", count: counts.draft },
+                { id: "void", label: "Void", count: counts.void },
+              ] as { id: InvoiceFilterTab; label: string; count: number }[]
+            ).map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setStatusFilter(tab.id)}
+                className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors flex items-center gap-1.5 cursor-pointer ${
+                  statusFilter === tab.id
+                    ? "bg-ink text-paper shadow-2xs"
+                    : "bg-paper text-muted hover:text-ink border border-line"
+                }`}
+              >
+                <span>{tab.label}</span>
+                <span className={`text-[10px] px-1.5 py-0.2 rounded-full ${statusFilter === tab.id ? "bg-paper/20 text-paper" : "bg-bone-2 text-ink"}`}>
+                  {tab.count}
+                </span>
+              </button>
+            ))}
+          </div>
+
+          <div className="relative w-full lg:w-72 shrink-0">
             <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
             <input
               type="text"
-              placeholder="Search invoices..."
-              className="w-full pl-9 pr-4 py-2 bg-bone border border-line rounded-md text-sm outline-none focus:border-ink transition-colors"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search invoice #, client, deal..."
+              className="w-full pl-9 pr-8 py-2 bg-paper border border-line rounded-lg text-xs outline-none focus:border-ink transition-colors"
             />
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={() => setSearchQuery("")}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted hover:text-ink"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
           </div>
         </div>
 
@@ -185,59 +443,143 @@ export default function InvoicesPage() {
           <div className="p-12 flex justify-center">
             <Loader2 className="w-6 h-6 animate-spin text-muted" />
           </div>
-        ) : invoices.length === 0 ? (
+        ) : filteredInvoices.length === 0 ? (
           <div className="p-12 flex flex-col items-center justify-center text-center">
-            <div className="w-16 h-16 bg-white rounded-full flex items-center justify-center mb-4 border border-line shadow-sm">
+            <div className="w-16 h-16 bg-bone rounded-full flex items-center justify-center mb-4 border border-line shadow-sm">
               <FileText className="w-8 h-8 text-muted" />
             </div>
-            <h3 className="text-lg font-medium text-ink">No invoices found</h3>
-            <p className="text-muted text-sm mt-1 mb-6 max-w-sm">Create your first invoice to get paid by your customers.</p>
+            <h3 className="text-lg font-medium text-ink">
+              {invoices.length === 0 ? "No invoices found" : "No matching invoices"}
+            </h3>
+            <p className="text-muted text-sm mt-1 mb-4 max-w-sm">
+              {invoices.length === 0
+                ? "Create your first invoice to get paid by your customers."
+                : "Try clearing the search query or switching status filter tabs."}
+            </p>
+            {invoices.length > 0 && (
+              <button
+                type="button"
+                onClick={() => {
+                  setStatusFilter("all");
+                  setSearchQuery("");
+                }}
+                className="px-3.5 py-1.5 text-xs font-medium rounded-lg border border-line bg-bone hover:bg-bone-2 text-ink"
+              >
+                Reset Filters
+              </button>
+            )}
           </div>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm whitespace-nowrap">
-              <thead className="bg-bone-2 border-b border-line">
+          <div className="overflow-x-auto w-full min-w-0">
+            <table className="w-full min-w-[960px] text-left text-sm whitespace-nowrap">
+              <thead className="bg-bone-2 border-b border-line text-[11px] uppercase tracking-wider text-muted">
                 <tr>
-                  <th className="px-6 py-4 font-medium text-muted">Invoice Number</th>
-                  <th className="px-6 py-4 font-medium text-muted">Status</th>
-                  <th className="px-6 py-4 font-medium text-muted">Total</th>
-                  <th className="px-6 py-4 font-medium text-muted">Issue Date</th>
-                  <th className="px-6 py-4 font-medium text-muted text-right">Public Link</th>
+                  <th className="px-5 py-3.5 font-semibold">Invoice</th>
+                  <th className="px-5 py-3.5 font-semibold">Client</th>
+                  <th className="px-5 py-3.5 font-semibold">Status</th>
+                  <th className="px-5 py-3.5 font-semibold text-right">Total</th>
+                  <th className="px-5 py-3.5 font-semibold text-right">Received</th>
+                  <th className="px-5 py-3.5 font-semibold text-right">Pending</th>
+                  <th className="px-5 py-3.5 font-semibold">Dates</th>
+                  <th className="px-5 py-3.5 font-semibold text-right">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-line">
-                {invoices.map((invoice: any) => (
-                  <tr key={invoice.id} className="hover:bg-bone-2/50 transition-colors">
-                    <td className="px-6 py-4">
-                      <div className="font-medium text-ink">{invoice.invoice_number}</div>
+                {filteredInvoices.map((invoice: any) => {
+                  const invCur = invoice.currency || company?.currency;
+                  const metrics = getInvoicePaymentMetrics(invoice);
+                  return (
+                  <tr key={invoice.id} className="hover:bg-bone-2/40 transition-colors">
+                    <td className="px-5 py-3.5">
+                      <div className="font-semibold text-ink">{invoice.invoice_number}</div>
+                      {invoice.deal_details?.title && (
+                        <div className="text-xs text-muted truncate max-w-[180px]">{invoice.deal_details.title}</div>
+                      )}
                     </td>
-                    <td className="px-6 py-4">
+                    <td className="px-5 py-3.5">
+                      <div className="font-medium text-ink truncate max-w-[190px]">
+                        {invoice.customer_details?.name || "Unknown Client"}
+                      </div>
+                      {invoice.customer_details?.company_name && invoice.customer_details.company_name !== invoice.customer_details.name && (
+                        <div className="text-xs text-muted truncate max-w-[190px]">{invoice.customer_details.company_name}</div>
+                      )}
+                    </td>
+                    <td className="px-5 py-3.5">
                       <select
                         value={invoice.status}
                         onChange={(e) => handleStatusChange(invoice.id, e.target.value)}
                         className={`px-2.5 py-1 rounded-full text-xs font-medium capitalize outline-none transition-colors border cursor-pointer ${
-                          invoice.status === 'paid' ? 'bg-emerald-100 text-emerald-800 border-emerald-200 focus:border-emerald-400' :
-                          invoice.status === 'sent' ? 'bg-blue-100 text-blue-800 border-blue-200 focus:border-blue-400' :
-                          invoice.status === 'overdue' ? 'bg-red-100 text-red-800 border-red-200 focus:border-red-400' :
-                          invoice.status === 'void' ? 'bg-slate-200 text-slate-800 border-slate-300 focus:border-slate-400' :
-                          'bg-slate-100 text-slate-800 border-slate-200 focus:border-slate-400'
+                          invoice.status === "paid" ? "bg-emerald-100 text-emerald-800 border-emerald-200 focus:border-emerald-400" :
+                          invoice.status === "partially_paid" ? "bg-amber-100 text-amber-800 border-amber-200 focus:border-amber-400" :
+                          invoice.status === "sent" ? "bg-blue-100 text-blue-800 border-blue-200 focus:border-blue-400" :
+                          invoice.status === "overdue" ? "bg-rose-100 text-rose-800 border-rose-200 focus:border-rose-400" :
+                          invoice.status === "void" ? "bg-slate-200 text-slate-700 border-slate-300 focus:border-slate-400" :
+                          "bg-slate-100 text-slate-800 border-slate-200 focus:border-slate-400"
                         }`}
                       >
                         <option value="draft">Draft</option>
                         <option value="sent">Sent</option>
+                        <option value="partially_paid">Partially Paid</option>
                         <option value="paid">Paid</option>
                         <option value="overdue">Overdue</option>
                         <option value="void">Void</option>
                       </select>
                     </td>
-                    <td className="px-6 py-4 font-medium text-ink">
-                      {formatCurrency(parseFloat(invoice.total), invoice.currency || company?.currency)}
+                    <td className="px-5 py-3.5 text-right font-semibold text-ink tabular-nums">
+                      <div>{formatCurrency(metrics.total, invCur)}</div>
+                      {metrics.received > 0 && metrics.pending > 0 && (
+                        <div className="w-20 h-1 bg-bone-2 rounded-full overflow-hidden ml-auto mt-1">
+                          <div className="h-full bg-emerald-500 rounded-full" style={{ width: `${metrics.pct}%` }} />
+                        </div>
+                      )}
                     </td>
-                    <td className="px-6 py-4 text-muted">
-                      {invoice.issue_date}
+                    <td className="px-5 py-3.5 text-right font-medium tabular-nums">
+                      {metrics.received > 0 ? (
+                        <span className="text-emerald-700">{formatCurrency(metrics.received, invCur)}</span>
+                      ) : (
+                        <span className="text-muted">—</span>
+                      )}
                     </td>
-                    <td className="px-6 py-4 text-right">
-                      <div className="flex items-center justify-end gap-2">
+                    <td className="px-5 py-3.5 text-right font-semibold tabular-nums">
+                      {invoice.status === "void" ? (
+                        <span className="text-xs text-muted font-normal">Voided</span>
+                      ) : metrics.pending > 0 ? (
+                        <span className={metrics.isOverdue ? "text-rose-700" : "text-amber-700"}>
+                          {formatCurrency(metrics.pending, invCur)}
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium bg-emerald-50 text-emerald-700 border border-emerald-200">
+                          Settled
+                        </span>
+                      )}
+                    </td>
+                    <td className="px-5 py-3.5 text-xs">
+                      <div className="text-ink">Issued: {invoice.issue_date}</div>
+                      {invoice.due_date && (
+                        <div className={metrics.isOverdue ? "text-rose-600 font-semibold mt-0.5" : "text-muted mt-0.5"}>
+                          Due: {invoice.due_date}
+                        </div>
+                      )}
+                    </td>
+                    <td className="px-5 py-3.5 text-right">
+                      <div className="flex items-center justify-end gap-1.5">
+                        {invoice.status !== "void" && metrics.pending > 0 && (
+                          <button
+                            onClick={() => openPaymentModal(invoice)}
+                            className="px-2.5 py-1.5 text-xs font-semibold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 rounded-md transition-colors border border-emerald-200 flex items-center gap-1"
+                            title="Record Received Payment"
+                          >
+                            <DollarSign className="w-3.5 h-3.5" />
+                            <span>Receive</span>
+                          </button>
+                        )}
+                        <button
+                          onClick={() => openPaymentModal(invoice)}
+                          className="p-2 text-ink hover:bg-bone-2 rounded-md transition-colors border border-line"
+                          title="Payments & Receipts History"
+                        >
+                          <Receipt className="w-4 h-4" />
+                        </button>
                         <button
                           onClick={() => handleEditClick(invoice)}
                           className="p-2 text-ink hover:bg-bone-2 rounded-md transition-colors border border-line"
@@ -251,17 +593,6 @@ export default function InvoicesPage() {
                           title="Delete Invoice"
                         >
                           <Trash2 className="w-4 h-4" />
-                        </button>
-                        <button
-                          onClick={() => {
-                            setSelectedInvoice(invoice);
-                            setNewPayment({ ...newPayment, amount: parseFloat(invoice.amount_due) || 0 });
-                            setIsPaymentModalOpen(true);
-                          }}
-                          className="p-2 text-emerald-600 hover:bg-emerald-50 rounded-md transition-colors border border-line"
-                          title="Payments & Receipts"
-                        >
-                          <DollarSign className="w-4 h-4" />
                         </button>
                         <ShareButton docType="invoice" docId={invoice.id} />
                         <button
@@ -280,18 +611,19 @@ export default function InvoicesPage() {
                         </button>
                         <button
                           onClick={() => copyToClipboard(invoice.public_token)}
-                          className="flex items-center gap-2 px-3 py-1.5 text-sm font-medium bg-bone-2 text-ink hover:bg-line rounded-md transition-colors"
+                          className="flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium bg-bone-2 text-ink hover:bg-line rounded-md transition-colors"
                         >
                           {copiedLink === invoice.public_token ? (
-                            <><Check className="w-4 h-4 text-emerald-600" /> Copied</>
+                            <><Check className="w-3.5 h-3.5 text-emerald-600" /> Copied</>
                           ) : (
-                            <><Copy className="w-4 h-4" /> Copy Link</>
+                            <><Copy className="w-3.5 h-3.5" /> Copy</>
                           )}
                         </button>
                       </div>
                     </td>
                   </tr>
-                ))}
+                  );
+                })}
               </tbody>
             </table>
           </div>
@@ -590,18 +922,23 @@ export default function InvoicesPage() {
               <button onClick={() => setIsPaymentModalOpen(false)} className="text-muted hover:text-ink text-xl font-light">&times;</button>
             </div>
             <div className="p-6 max-h-[80vh] overflow-y-auto">
+              {(() => {
+                const modalMetrics = getInvoicePaymentMetrics(selectedInvoice);
+                const cur = selectedInvoice.currency || company?.currency;
+                return (
+                  <>
               <div className="grid grid-cols-3 gap-4 mb-6">
                 <div className="p-4 bg-bone border border-line rounded-lg text-center">
-                  <div className="text-sm text-muted mb-1">Total</div>
-                  <div className="font-semibold text-ink">{formatCurrency(parseFloat(selectedInvoice.total), selectedInvoice.currency || company?.currency)}</div>
+                  <div className="text-xs uppercase tracking-wider text-muted mb-1">Total</div>
+                  <div className="font-semibold text-ink tabular-nums">{formatCurrency(modalMetrics.total, cur)}</div>
                 </div>
-                <div className="p-4 bg-emerald-50 border border-emerald-100 rounded-lg text-center">
-                  <div className="text-sm text-emerald-600 mb-1">Paid</div>
-                  <div className="font-semibold text-emerald-700">{formatCurrency(parseFloat(selectedInvoice.amount_paid || "0"), selectedInvoice.currency || company?.currency)}</div>
+                <div className="p-4 bg-emerald-50 border border-emerald-200 rounded-lg text-center">
+                  <div className="text-xs uppercase tracking-wider text-emerald-700 mb-1">Received</div>
+                  <div className="font-semibold text-emerald-700 tabular-nums">{formatCurrency(modalMetrics.received, cur)}</div>
                 </div>
-                <div className="p-4 bg-red-50 border border-red-100 rounded-lg text-center">
-                  <div className="text-sm text-red-600 mb-1">Due</div>
-                  <div className="font-semibold text-red-700">{formatCurrency(parseFloat(selectedInvoice.amount_due || "0"), selectedInvoice.currency || company?.currency)}</div>
+                <div className="p-4 bg-amber-50 border border-amber-200 rounded-lg text-center">
+                  <div className="text-xs uppercase tracking-wider text-amber-700 mb-1">Pending</div>
+                  <div className="font-semibold text-amber-700 tabular-nums">{formatCurrency(modalMetrics.pending, cur)}</div>
                 </div>
               </div>
 
@@ -618,8 +955,8 @@ export default function InvoicesPage() {
                           <div className="text-xs text-muted mt-0.5">{payment.payment_date} • {payment.receipt_number}</div>
                         </div>
                         <div className="flex items-center gap-3">
-                          <div className="font-semibold text-emerald-600">
-                            {formatCurrency(parseFloat(payment.amount), selectedInvoice.currency || company?.currency)}
+                          <div className="font-semibold text-emerald-600 tabular-nums">
+                            {formatCurrency(parseFloat(payment.amount), cur)}
                           </div>
                           <button
                             onClick={() => downloadReceiptPdf(selectedInvoice.id, payment.id, payment.receipt_number || "Receipt")}
@@ -636,9 +973,9 @@ export default function InvoicesPage() {
                 </div>
               )}
 
-              {parseFloat(selectedInvoice.amount_due) > 0 && (
+              {modalMetrics.pending > 0 && (
                 <div>
-                  <h3 className="text-sm font-medium text-ink mb-3 border-t border-line pt-6">Record New Payment</h3>
+                  <h3 className="text-sm font-medium text-ink mb-3 border-t border-line pt-6">Record Received Payment</h3>
                   <form onSubmit={handleAddPayment} className="space-y-4">
                     <div className="grid grid-cols-2 gap-4">
                       <div>
@@ -647,7 +984,8 @@ export default function InvoicesPage() {
                           required
                           type="number"
                           step="0.01"
-                          max={selectedInvoice.amount_due}
+                          min="0.01"
+                          max={modalMetrics.pending}
                           value={newPayment.amount || ""}
                           onChange={(e) => setNewPayment({ ...newPayment, amount: parseFloat(e.target.value) || 0 })}
                           className="w-full px-3 py-2 bg-bone border border-line rounded-md text-sm outline-none focus:border-ink transition-colors"
@@ -662,6 +1000,7 @@ export default function InvoicesPage() {
                           className="w-full px-3 py-2 bg-bone border border-line rounded-md text-sm outline-none focus:border-ink transition-colors"
                         >
                           <option value="Bank Transfer">Bank Transfer</option>
+                          <option value="UPI">UPI</option>
                           <option value="Cash">Cash</option>
                           <option value="Credit Card">Credit Card</option>
                           <option value="Cheque">Cheque</option>
@@ -688,6 +1027,9 @@ export default function InvoicesPage() {
                   </form>
                 </div>
               )}
+                  </>
+                );
+              })()}
             </div>
           </div>
         </div>

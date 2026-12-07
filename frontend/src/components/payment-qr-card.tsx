@@ -67,10 +67,10 @@ export function PaymentQrCard({
   if (!src) return null;
 
   return (
-    <div className={`flex items-center gap-4 p-4 rounded-xl border border-line bg-white print:break-inside-avoid ${className}`}>
+    <div className={`flex items-center gap-4 print:gap-3 p-4 print:p-3 rounded-xl border border-line bg-white print:break-inside-avoid ${className}`}>
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src={src} alt="Payment QR code" loading="eager" decoding="sync" className="w-28 h-28 object-contain shrink-0" />
-      <div className="space-y-1 text-sm">
+      <img src={src} alt="Payment QR code" loading="eager" decoding="sync" className="w-28 h-28 print:w-20 print:h-20 object-contain shrink-0" />
+      <div className="space-y-1 print:space-y-0.5 text-sm print:text-xs">
         <div className="font-semibold text-ink">{settings?.payment_qr_label || "Scan to pay"}</div>
         <div className="text-muted">
           Amount: <span className="font-medium text-ink">{formatCurrency(amount, currency)}</span>
