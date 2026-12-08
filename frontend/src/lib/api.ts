@@ -897,6 +897,16 @@ export async function fetchInvoices(params?: ListParams) {
   return listPage<Invoice>(endpoints.invoices, params);
 }
 
+export async function checkInvoiceNumber(invoiceNumber: string, excludeId?: number | null) {
+  const params: Record<string, string | number> = { invoice_number: invoiceNumber };
+  if (excludeId) params.exclude_id = excludeId;
+  const { data } = await api.get<{ available: boolean; invoice_number: string; detail: string }>(
+    `${endpoints.invoices}check-number/`,
+    { params }
+  );
+  return data;
+}
+
 export async function createInvoice(payload: InvoiceInput) {
   const { data } = await api.post<Invoice>(endpoints.invoices, payload);
   return data;

@@ -755,3 +755,64 @@ def test_document_share_context_log_and_public_pdfs(setup_data):
     other_client.force_authenticate(user=other)
     assert other_client.get(f"/api/v1/crm/share/invoice/{inv['id']}/").status_code == 404
     assert other_client.post(f"/api/v1/crm/share/invoice/{inv['id']}/", {"channel": "copy", "recipient_type": "other"}, format="json").status_code == 404
+
+
+@pytest.mark.django_db
+def test_invoice_number_editing_and_uniqueness(setup_data):
+    from rest_framework.test import APIClient
+    from accounts.models import User
+    from crm.models import Customer, Invoice
+
+    company = setup_data["company1"]
+    company2 = setup_data["company2"]
+    owner1 = User.objects.create_user(email="owner1@companya.com", username="owner1", password="password123", company=company, role=User.Role.OWNER)
+    owner2 = User.objects.create_user(email="owner2@companyb.com", username="owner2", password="password123", company=company2, role=User.Role.OWNER)
+    client = APIClient()
+    client.force_authenticate(user=owner1)
+    other_client = APIClient()
+    other_client.force_authenticate(user=owner2)
+
+    cust1 = Customer.objects.create(company=company, name="Alpha Client", email="a@test.com")
+    cust2 = Customer.objects.create(company=company2, name="Beta Client", email="b@test.com")
+    items = [{"name": "Service", "quantity": 1, "unit_price": 1000, "tax_rate": 0}]
+
+    # Create first invoice with custom number, second auto-generated
+    r1 = client.post("/api/v1/crm/invoices/", {"customer": cust1.id, "invoice_number": "INV-CUSTOM-01", "items": items}, format="json")
+    assert r1.status_code == 201, r1.data
+    inv1_id = r1.data["id"]
+    assert r1.data["invoice_number"] == "INV-CUSTOM-01"
+
+    r2 = client.post("/api/v1/crm/invoices/", {"customer": cust1.id, "items": items}, format="json")
+    assert r2.status_code == 201, r2.data
+    inv2_id = r2.data["id"]
+
+    # Creating or editing with existing number (case-insensitive) must be blocked with 400
+    dup_create = client.post("/api/v1/crm/invoices/", {"customer": cust1.id, "invoice_number": " inv-custom-01 ", "items": items}, format="json")
+    assert dup_create.status_code == 400
+    assert "invoice_number" in dup_create.data
+
+    dup_patch = client.patch(f"/api/v1/crm/invoices/{inv2_id}/", {"invoice_number": "inv-custom-01"}, format="json")
+    assert dup_patch.status_code == 400
+    assert "invoice_number" in dup_patch.data
+
+    blank_patch = client.patch(f"/api/v1/crm/invoices/{inv2_id}/", {"invoice_number": "   "}, format="json")
+    assert blank_patch.status_code == 400
+    assert "invoice_number" in blank_patch.data
+
+    # Editing to a fresh unique number succeeds
+    ok_patch = client.patch(f"/api/v1/crm/invoices/{inv2_id}/", {"invoice_number": "INV-RENAMED-02"}, format="json")
+    assert ok_patch.status_code == 200, ok_patch.data
+    assert ok_patch.data["invoice_number"] == "INV-RENAMED-02"
+    assert Invoice.objects.get(pk=inv2_id).invoice_number == "INV-RENAMED-02"
+
+    # check-number endpoint honors exclude_id and company scope
+    chk_taken = client.get("/api/v1/crm/invoices/check-number/", {"invoice_number": "inv-custom-01", "exclude_id": inv2_id})
+    assert chk_taken.status_code == 200 and chk_taken.data["available"] is False
+    chk_self = client.get("/api/v1/crm/invoices/check-number/", {"invoice_number": "INV-CUSTOM-01", "exclude_id": inv1_id})
+    assert chk_self.status_code == 200 and chk_self.data["available"] is True
+    chk_other_company = other_client.get("/api/v1/crm/invoices/check-number/", {"invoice_number": "INV-CUSTOM-01"})
+    assert chk_other_company.status_code == 200 and chk_other_company.data["available"] is True
+
+    # Separate tenant can also use INV-CUSTOM-01 independently
+    r_other = other_client.post("/api/v1/crm/invoices/", {"customer": cust2.id, "invoice_number": "INV-CUSTOM-01", "items": items}, format="json")
+    assert r_other.status_code == 201, r_other.data

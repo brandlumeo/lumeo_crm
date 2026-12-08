@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { useInvoices, useCreateInvoice, useUpdateInvoice, useDeleteInvoice, useCustomerPage, useDealPage, useCurrentCompany, useAddInvoicePayment, useUnits } from "@/lib/queries";
+import { useInvoices, useCreateInvoice, useUpdateInvoice, useDeleteInvoice, useCustomerPage, useDealPage, useCurrentCompany, useAddInvoicePayment, useUnits, useInvoiceNumberAvailability } from "@/lib/queries";
 import { downloadInvoicePdf, downloadReceiptPdf } from "@/lib/api";
 import { FileText, Plus, Search, Loader2, Copy, Check, ExternalLink, Download, Trash2, DollarSign, Edit2, Receipt, CheckCircle2, Clock, AlertCircle, Wallet, X } from "lucide-react";
 import Link from "next/link";
@@ -69,7 +69,8 @@ export default function InvoicesPage() {
   const [editInvoiceId, setEditInvoiceId] = useState<number | null>(null);
   const [editingCustomerFallback, setEditingCustomerFallback] = useState<any | null>(null);
   const [editingDealFallback, setEditingDealFallback] = useState<any | null>(null);
-  const [newInvoice, setNewInvoice] = useState<{ currency?: string, exchange_rate: number, customer_id: number | null, deal_id: number | null, payment_timing: "fixed" | "on_completion", due_date: string, notes: string, terms: string, items: { name: string, description?: string, quantity: number, unit_price: number, tax_rate: number, tax_category?: string, hsn_sac_code?: string, unit?: string }[] }>({ 
+  const [newInvoice, setNewInvoice] = useState<{ invoice_number: string, currency?: string, exchange_rate: number, customer_id: number | null, deal_id: number | null, payment_timing: "fixed" | "on_completion", due_date: string, notes: string, terms: string, items: { name: string, description?: string, quantity: number, unit_price: number, tax_rate: number, tax_category?: string, hsn_sac_code?: string, unit?: string }[] }>({ 
+    invoice_number: "",
     currency: "", exchange_rate: 1,
     customer_id: null, 
     deal_id: null, 
@@ -99,6 +100,13 @@ export default function InvoicesPage() {
   const invoices = data?.results || [];
   const customers = customerData?.results || [];
   const deals = dealData?.results || [];
+  const invoiceNumberCheck = useInvoiceNumberAvailability(
+    newInvoice.invoice_number,
+    editInvoiceId,
+    isModalOpen,
+    invoices
+  );
+  const isInvoiceNumberMissing = Boolean(editInvoiceId && !newInvoice.invoice_number.trim());
 
   const { kpis, counts, filteredInvoices } = useMemo(() => {
     let totalBilled = 0;
@@ -208,6 +216,7 @@ export default function InvoicesPage() {
     ].join(" ");
     const hasCompletionText = /\bon\s+completion\b/i.test(combinedText);
     setNewInvoice({
+      invoice_number: invoice.invoice_number || "",
       currency: invoice.currency || baseCurrency,
       exchange_rate: parseFloat(invoice.exchange_rate || "1") || 1,
       customer_id: resolvedCustomerId,
@@ -234,6 +243,10 @@ export default function InvoicesPage() {
   const handleCreate = (e: React.FormEvent) => {
     e.preventDefault();
     if (!newInvoice.customer_id) return;
+    if (invoiceNumberCheck.isDuplicate || invoiceNumberCheck.isChecking || isInvoiceNumberMissing) {
+      if (invoiceNumberCheck.errorMessage) toast.error(invoiceNumberCheck.errorMessage);
+      return;
+    }
     
     // Filter out items without a name
     const validItems = newInvoice.items
@@ -246,12 +259,15 @@ export default function InvoicesPage() {
       payload.exchange_rate = newInvoice.exchange_rate;
     }
     if (newInvoice.deal_id) payload.deal = newInvoice.deal_id;
+    const trimmedNumber = newInvoice.invoice_number.trim();
     const effectiveDueDate = newInvoice.payment_timing === "on_completion" ? null : (newInvoice.due_date || null);
     if (editInvoiceId) {
+      payload.invoice_number = trimmedNumber;
       payload.due_date = effectiveDueDate;
       payload.notes = newInvoice.notes;
       payload.terms = newInvoice.terms;
     } else {
+      if (trimmedNumber) payload.invoice_number = trimmedNumber;
       if (newInvoice.payment_timing === "on_completion") {
         payload.due_date = null;
       } else if (newInvoice.due_date) {
@@ -272,10 +288,12 @@ export default function InvoicesPage() {
           setEditInvoiceId(null);
           setEditingCustomerFallback(null);
           setEditingDealFallback(null);
-          setNewInvoice({ currency: "", exchange_rate: 1, customer_id: null, deal_id: null, payment_timing: "fixed", due_date: "", notes: "", terms: "", items: [{ name: "", description: "", quantity: 1, unit_price: 0, tax_rate: 0, unit: "" }] });
+          setNewInvoice({ invoice_number: "", currency: "", exchange_rate: 1, customer_id: null, deal_id: null, payment_timing: "fixed", due_date: "", notes: "", terms: "", items: [{ name: "", description: "", quantity: 1, unit_price: 0, tax_rate: 0, unit: "" }] });
         },
         onError: (err: any) => {
-          toast.error(err?.response?.data?.detail || "Failed to update invoice.");
+          const data = err?.response?.data;
+          const numErr = Array.isArray(data?.invoice_number) ? data.invoice_number[0] : data?.invoice_number;
+          toast.error(numErr || data?.detail || "Failed to update invoice.");
         },
       });
     } else {
@@ -283,10 +301,12 @@ export default function InvoicesPage() {
         onSuccess: () => {
           toast.success("Invoice created.");
           setIsModalOpen(false);
-          setNewInvoice({ currency: "", exchange_rate: 1, customer_id: null, deal_id: null, payment_timing: "fixed", due_date: "", notes: "", terms: "", items: [{ name: "", description: "", quantity: 1, unit_price: 0, tax_rate: 0, unit: "" }] });
+          setNewInvoice({ invoice_number: "", currency: "", exchange_rate: 1, customer_id: null, deal_id: null, payment_timing: "fixed", due_date: "", notes: "", terms: "", items: [{ name: "", description: "", quantity: 1, unit_price: 0, tax_rate: 0, unit: "" }] });
         },
         onError: (err: any) => {
-          toast.error(err?.response?.data?.detail || "Failed to create invoice.");
+          const data = err?.response?.data;
+          const numErr = Array.isArray(data?.invoice_number) ? data.invoice_number[0] : data?.invoice_number;
+          toast.error(numErr || data?.detail || "Failed to create invoice.");
         },
       });
     }
@@ -349,7 +369,7 @@ export default function InvoicesPage() {
             setEditInvoiceId(null);
             setEditingCustomerFallback(null);
             setEditingDealFallback(null);
-            setNewInvoice({ currency: "", exchange_rate: 1, customer_id: null, deal_id: null, payment_timing: "fixed", due_date: "", notes: "", terms: "", items: [{ name: "", description: "", quantity: 1, unit_price: 0, tax_rate: 0, unit: "" }] });
+            setNewInvoice({ invoice_number: "", currency: "", exchange_rate: 1, customer_id: null, deal_id: null, payment_timing: "fixed", due_date: "", notes: "", terms: "", items: [{ name: "", description: "", quantity: 1, unit_price: 0, tax_rate: 0, unit: "" }] });
             setTaxSettings(initialTaxSettings(company));
             setIsModalOpen(true);
           }}
@@ -693,6 +713,35 @@ export default function InvoicesPage() {
             </div>
             <form onSubmit={handleCreate} id="create-invoice-form" className="p-5 overflow-y-auto space-y-6">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div className="sm:col-span-2">
+                  <label className="block text-sm font-medium text-ink mb-1.5">
+                    Invoice Number {editInvoiceId ? "*" : "(Optional)"}
+                  </label>
+                  <div className="relative">
+                    <input
+                      type="text"
+                      required={Boolean(editInvoiceId)}
+                      maxLength={50}
+                      placeholder={editInvoiceId ? "e.g. INV-00004" : "Auto-generated if left blank (e.g. INV-00005)"}
+                      value={newInvoice.invoice_number}
+                      onChange={(e) => setNewInvoice({ ...newInvoice, invoice_number: e.target.value })}
+                      className={`w-full px-3 py-2 bg-bone border rounded-md text-sm font-mono outline-none transition-colors ${
+                        invoiceNumberCheck.isDuplicate || isInvoiceNumberMissing
+                          ? "border-rose-500 focus:border-rose-600 text-rose-700"
+                          : "border-line focus:border-ink"
+                      }`}
+                    />
+                    {invoiceNumberCheck.isChecking && (
+                      <Loader2 className="w-4 h-4 animate-spin text-muted absolute right-3 top-1/2 -translate-y-1/2" />
+                    )}
+                  </div>
+                  {invoiceNumberCheck.isDuplicate ? (
+                    <p className="text-xs text-rose-600 mt-1 font-medium">{invoiceNumberCheck.errorMessage}</p>
+                  ) : isInvoiceNumberMissing ? (
+                    <p className="text-xs text-rose-600 mt-1 font-medium">Invoice number cannot be blank.</p>
+                  ) : null}
+                </div>
+
                 <div>
                 <label className="block text-sm font-medium text-ink mb-1.5">Customer *</label>
                 <select
@@ -1033,7 +1082,14 @@ export default function InvoicesPage() {
                 <button
                   form="create-invoice-form"
                   type="submit"
-                  disabled={createMutation.isPending || updateMutation.isPending || !newInvoice.customer_id}
+                  disabled={
+                    createMutation.isPending ||
+                    updateMutation.isPending ||
+                    !newInvoice.customer_id ||
+                    invoiceNumberCheck.isDuplicate ||
+                    invoiceNumberCheck.isChecking ||
+                    isInvoiceNumberMissing
+                  }
                   className="flex items-center justify-center min-w-[120px] px-4 py-2 bg-ink text-bone text-sm font-medium rounded-lg hover:bg-ink/90 transition-colors disabled:opacity-70 disabled:cursor-not-allowed"
                 >
                   {createMutation.isPending || updateMutation.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : editInvoiceId ? "Update Invoice" : "Create Invoice"}

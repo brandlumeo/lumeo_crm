@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 
 import {
@@ -145,6 +146,7 @@ import {
   updateQuoteTemplate,
   deleteQuoteTemplate,
   fetchInvoices,
+  checkInvoiceNumber,
   getInvoice,
   createInvoice,
   updateInvoice,
@@ -1390,10 +1392,79 @@ export function useUpdateInvoice() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: ({ id, payload }: { id: number; payload: any }) => updateInvoice(id, payload),
-    onSuccess: () => {
+    onSuccess: (_data, variables) => {
       void queryClient.invalidateQueries({ queryKey: ["invoices"] });
+      void queryClient.invalidateQueries({ queryKey: ["invoice", variables.id] });
     },
   });
+}
+
+export function useInvoiceNumberAvailability(
+  rawNumber: string,
+  excludeId?: number | null,
+  enabled = true,
+  existingInvoices: any[] = []
+) {
+  const trimmed = rawNumber.trim();
+  const localMatch = Boolean(
+    trimmed &&
+      existingInvoices.some(
+        (inv) =>
+          (inv?.invoice_number || "").trim().toLowerCase() === trimmed.toLowerCase() &&
+          inv?.id !== excludeId
+      )
+  );
+
+  const [remoteResult, setRemoteResult] = useState<{
+    checkedValue: string;
+    available: boolean;
+    detail: string;
+  } | null>(null);
+  const [isChecking, setIsChecking] = useState(false);
+
+  useEffect(() => {
+    if (!enabled || !trimmed || localMatch) {
+      setIsChecking(false);
+      setRemoteResult(null);
+      return;
+    }
+
+    let cancelled = false;
+    setIsChecking(true);
+    const timer = setTimeout(async () => {
+      try {
+        const res = await checkInvoiceNumber(trimmed, excludeId);
+        if (!cancelled) {
+          setRemoteResult({
+            checkedValue: trimmed.toLowerCase(),
+            available: res.available,
+            detail: res.detail || "",
+          });
+        }
+      } catch {
+        if (!cancelled) setRemoteResult(null);
+      } finally {
+        if (!cancelled) setIsChecking(false);
+      }
+    }, 250);
+
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [trimmed, excludeId, enabled, localMatch]);
+
+  const remoteDuplicate =
+    Boolean(trimmed) &&
+    remoteResult?.checkedValue === trimmed.toLowerCase() &&
+    remoteResult.available === false;
+
+  const isDuplicate = localMatch || remoteDuplicate;
+  const errorMessage = isDuplicate
+    ? remoteResult?.detail || `Invoice number '${trimmed}' already exists.`
+    : "";
+
+  return { isDuplicate, isChecking, errorMessage };
 }
 
 export function useDeleteInvoice() {

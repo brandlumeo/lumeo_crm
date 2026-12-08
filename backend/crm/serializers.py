@@ -1072,6 +1072,7 @@ class InvoicePaymentSerializer(serializers.ModelSerializer):
 from companies.serializers import PublicInvoiceSettingsSerializer
 
 class InvoiceSerializer(SalesTaxSerializerMixin, DocumentCurrencyMixin, CompanyScopedSerializer):
+    invoice_number = serializers.CharField(max_length=50, required=False, allow_blank=True)
     items = InvoiceLineItemSerializer(many=True, required=False)
     payments = InvoicePaymentSerializer(many=True, read_only=True)
     deal_details = DealSerializer(source='deal', read_only=True)
@@ -1134,13 +1135,39 @@ class InvoiceSerializer(SalesTaxSerializerMixin, DocumentCurrencyMixin, CompanyS
             "created_at",
             "updated_at",
         )
-        read_only_fields = ("id", "invoice_number", "subtotal", "tax_amount", "total", "created_at", "updated_at", "public_token", "amount_paid", "amount_due", *SalesTaxSerializerMixin.SALES_TAX_READ_ONLY)
+        read_only_fields = ("id", "subtotal", "tax_amount", "total", "created_at", "updated_at", "public_token", "amount_paid", "amount_due", *SalesTaxSerializerMixin.SALES_TAX_READ_ONLY)
+
+    def _resolve_invoice_company(self):
+        if self.instance is not None:
+            return self.instance.company
+        request = self.context.get("request")
+        user = getattr(request, "user", None)
+        if user and getattr(user, "company", None):
+            return user.company
+        return None
+
+    def validate_invoice_number(self, value):
+        cleaned = (value or "").strip()
+        if self.instance is not None and not cleaned:
+            raise serializers.ValidationError("Invoice number cannot be blank.")
+        if cleaned:
+            qs = Invoice.objects.filter(invoice_number__iexact=cleaned)
+            company = self._resolve_invoice_company()
+            if company is not None:
+                qs = qs.filter(company=company)
+            if self.instance is not None:
+                qs = qs.exclude(pk=self.instance.pk)
+            if qs.exists():
+                raise serializers.ValidationError(f"Invoice number '{cleaned}' already exists.")
+        return cleaned
 
     def create(self, validated_data):
+        from django.db import IntegrityError
         items_data = validated_data.pop("items", [])
         
-        # Auto generate invoice number
-        user = self.context.get("request").user
+        # Auto generate invoice number if not explicitly provided
+        request = self.context.get("request")
+        user = getattr(request, "user", None)
         prefix = "INV"
         separator = "-"
         digits = 5
@@ -1155,12 +1182,12 @@ class InvoiceSerializer(SalesTaxSerializerMixin, DocumentCurrencyMixin, CompanyS
                 
         # Count existing invoices to generate next number
         from .models import Invoice
-        company = user.company if hasattr(user, "company") else None
+        company = validated_data.get("company") or (user.company if user and hasattr(user, "company") else None)
         
-        if hasattr(user, "company") and user.company:
+        if company:
             from datetime import date, timedelta
             try:
-                settings = user.company.invoice_settings
+                settings = company.invoice_settings
                 if 'due_date' not in validated_data and settings.invoice_due_after_days:
                     validated_data['due_date'] = date.today() + timedelta(days=settings.invoice_due_after_days)
                 if 'terms' not in validated_data:
@@ -1170,21 +1197,31 @@ class InvoiceSerializer(SalesTaxSerializerMixin, DocumentCurrencyMixin, CompanyS
             except Exception:
                 pass
 
-        base_count = Invoice.objects.filter(company=company).count() if company else 0
-        
-        # Prevent double separators if prefix already includes it
-        if separator and prefix.endswith(separator):
-            prefix = prefix[:-len(separator)]
+        custom_number = (validated_data.get("invoice_number") or "").strip()
+        if custom_number:
+            validated_data["invoice_number"] = custom_number
+        else:
+            base_count = Invoice.objects.filter(company=company).count() if company else 0
             
-        while True:
-            next_number = str(base_count + 1).zfill(digits)
-            test_number = f"{prefix}{separator}{next_number}"
-            if not Invoice.objects.filter(invoice_number=test_number).exists():
-                validated_data["invoice_number"] = test_number
-                break
-            base_count += 1
+            # Prevent double separators if prefix already includes it
+            if separator and prefix.endswith(separator):
+                prefix = prefix[:-len(separator)]
+                
+            while True:
+                next_number = str(base_count + 1).zfill(digits)
+                test_number = f"{prefix}{separator}{next_number}"
+                dup_qs = Invoice.objects.filter(invoice_number__iexact=test_number)
+                if company is not None:
+                    dup_qs = dup_qs.filter(company=company)
+                if not dup_qs.exists():
+                    validated_data["invoice_number"] = test_number
+                    break
+                base_count += 1
         
-        invoice = super().create(validated_data)
+        try:
+            invoice = super().create(validated_data)
+        except IntegrityError:
+            raise serializers.ValidationError({"invoice_number": f"Invoice number '{validated_data.get('invoice_number')}' already exists."})
         
         for item_data in items_data:
             InvoiceLineItem.objects.create(invoice=invoice, **item_data)
@@ -1199,9 +1236,13 @@ class InvoiceSerializer(SalesTaxSerializerMixin, DocumentCurrencyMixin, CompanyS
         return invoice
 
     def update(self, instance, validated_data):
+        from django.db import IntegrityError
         items_data = validated_data.pop("items", None)
         old_status = instance.status
-        invoice = super().update(instance, validated_data)
+        try:
+            invoice = super().update(instance, validated_data)
+        except IntegrityError:
+            raise serializers.ValidationError({"invoice_number": f"Invoice number '{validated_data.get('invoice_number', instance.invoice_number)}' already exists."})
         
         if items_data is not None:
             # Simple replace strategy for line items

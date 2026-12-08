@@ -720,6 +720,7 @@ export interface Invoice {
 }
 
 export interface InvoiceInput {
+  invoice_number?: string;
   deal?: number;
   customer: number;
   currency?: string;

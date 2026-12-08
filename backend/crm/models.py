@@ -2,6 +2,7 @@ from django.conf import settings
 from django.core.exceptions import ValidationError
 import uuid
 from django.db import models
+from django.db.models.functions import Lower
 from django.utils import timezone
 
 from companies.models import Company
@@ -775,7 +776,7 @@ class Invoice(SalesTaxMixin, models.Model):
         on_delete=models.CASCADE,
         related_name="invoices",
     )
-    invoice_number = models.CharField(max_length=50, unique=True, db_index=True)
+    invoice_number = models.CharField(max_length=50, db_index=True)
     status = models.CharField(
         max_length=20,
         choices=Status.choices,
@@ -803,6 +804,13 @@ class Invoice(SalesTaxMixin, models.Model):
 
     class Meta:
         ordering = ("-created_at",)
+        constraints = [
+            models.UniqueConstraint(
+                Lower("invoice_number"),
+                "company",
+                name="uniq_invoice_number_per_company_ci",
+            ),
+        ]
 
     def __str__(self):
         return f"{self.invoice_number} ({self.total})"
