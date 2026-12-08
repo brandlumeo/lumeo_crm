@@ -1601,12 +1601,12 @@ export function useNotifyBoardPayroll() {
 // Holiday API Hooks
 // ----------------------------------------------------------------------
 export function useTeam() {
-  return useQuery<any[]>({
+  return useQuery({
     queryKey: ["team"],
-    queryFn: async () => {
-      const res = await api.get("/accounts/team/");
-      return res.data.users || [];
-    },
+    queryFn: fetchTeam,
+    // Keep the shared cache in the same shape as other fetchTeam consumers.
+    // select transforms only this observer's result, not the cached response.
+    select: (team) => team.users,
   });
 }
 
