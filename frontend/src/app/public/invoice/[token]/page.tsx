@@ -67,6 +67,41 @@ export default function PublicInvoicePage({ params }: { params: Promise<{ token:
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [searchParams, token, invoice?.amount_due, invoice?.total]);
 
+  // ── Font & Scale ────────────────────────────────────────────────
+  // These must be defined before any early return (Rules of Hooks).
+  // Reading from optional invoice?.settings is safe — undefined values fall back to defaults.
+  const fontFamily = invoice?.settings?.template_font_family || 'Inter';
+
+  const FONT_GOOGLE_URL: Record<string, string> = {
+    Inter:  'https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap',
+    Roboto: 'https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&display=swap',
+    Outfit: 'https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700&display=swap',
+    serif:  'https://fonts.googleapis.com/css2?family=Noto+Serif:wght@400;500;600;700&display=swap',
+  };
+
+  const FONT_STACK: Record<string, string> = {
+    Inter:  '"Inter", ui-sans-serif, system-ui, sans-serif',
+    Roboto: '"Roboto", ui-sans-serif, system-ui, sans-serif',
+    Outfit: '"Outfit", ui-sans-serif, system-ui, sans-serif',
+    serif:  '"Noto Serif", "Times New Roman", Cambria, Times, serif',
+  };
+
+  const resolvedFontStack = FONT_STACK[fontFamily] ?? FONT_STACK['Inter'];
+
+  // Inject the Google Fonts <link> before print readiness checks run.
+  useEffect(() => {
+    const url = FONT_GOOGLE_URL[fontFamily];
+    if (!url) return;
+    const id = `gfont-${fontFamily}`;
+    if (document.getElementById(id)) return;
+    const link = document.createElement('link');
+    link.id = id;
+    link.rel = 'stylesheet';
+    link.href = url;
+    document.head.appendChild(link);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [fontFamily]);
+
   useEffect(() => {
     if (invoice) {
       document.title = `Invoice_${invoice.invoice_number}`;
@@ -80,10 +115,21 @@ export default function PublicInvoicePage({ params }: { params: Promise<{ token:
       if (cancelled) return;
 
       try {
+        const activeWebFont = fontFamily === 'serif' ? '"Noto Serif"' : `"${fontFamily}"`;
+        if ((document as any).fonts?.load) {
+          await Promise.race([
+            Promise.allSettled([
+              (document as any).fonts.load(`400 16px ${activeWebFont}`),
+              (document as any).fonts.load(`600 16px ${activeWebFont}`),
+              (document as any).fonts.load(`700 16px ${activeWebFont}`),
+            ]),
+            new Promise((r) => setTimeout(r, 2000)),
+          ]);
+        }
         if ((document as any).fonts?.ready) {
           await Promise.race([
             (document as any).fonts.ready,
-            new Promise((r) => setTimeout(r, 1500)),
+            new Promise((r) => setTimeout(r, 2000)),
           ]);
         }
         const imgs = Array.from(document.images || []);
@@ -113,42 +159,7 @@ export default function PublicInvoicePage({ params }: { params: Promise<{ token:
     return () => {
       cancelled = true;
     };
-  }, [shouldPrint, invoice, isLoading]);
-
-  // ── Font & Scale ────────────────────────────────────────────────
-  // These must be defined before any early return (Rules of Hooks).
-  // Reading from optional invoice?.settings is safe — undefined values fall back to defaults.
-  const fontFamily = invoice?.settings?.template_font_family || 'Inter';
-
-  const FONT_GOOGLE_URL: Record<string, string> = {
-    Inter:  'https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap',
-    Roboto: 'https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&display=swap',
-    Outfit: 'https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700&display=swap',
-  };
-
-  const FONT_STACK: Record<string, string> = {
-    Inter:  '"Inter", ui-sans-serif, system-ui, sans-serif',
-    Roboto: '"Roboto", ui-sans-serif, system-ui, sans-serif',
-    Outfit: '"Outfit", ui-sans-serif, system-ui, sans-serif',
-    serif:  'ui-serif, Georgia, Cambria, "Times New Roman", Times, serif',
-  };
-
-  const resolvedFontStack = FONT_STACK[fontFamily] ?? FONT_STACK['Inter'];
-
-  // Inject the Google Fonts <link> so the font is actually downloaded.
-  // Runs unconditionally — React requires hooks before any early return.
-  useEffect(() => {
-    const url = FONT_GOOGLE_URL[fontFamily];
-    if (!url) return; // 'serif' uses system font — no external load needed
-    const id = `gfont-${fontFamily}`;
-    if (document.getElementById(id)) return; // already injected
-    const link = document.createElement('link');
-    link.id = id;
-    link.rel = 'stylesheet';
-    link.href = url;
-    document.head.appendChild(link);
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [fontFamily]);
+  }, [shouldPrint, invoice, isLoading, fontFamily]);
 
   const scale = invoice?.settings?.template_scale || 'Standard';
 
@@ -360,6 +371,8 @@ export default function PublicInvoicePage({ params }: { params: Promise<{ token:
         }
         .invoice-container, .invoice-container * {
           font-family: ${resolvedFontStack} !important;
+          font-variant-numeric: lining-nums tabular-nums !important;
+          font-feature-settings: "lnum" 1, "tnum" 1 !important;
         }
         .force-light-mode {
           --color-bone: 244 239 230 !important;

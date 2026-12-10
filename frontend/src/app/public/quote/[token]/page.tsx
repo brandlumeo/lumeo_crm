@@ -23,17 +23,6 @@ export default function PublicQuotePage({ params }: { params: Promise<{ token: s
   const { data: quote, isLoading, error } = usePublicQuote(token);
   const signMutation = useSignPublicQuote();
 
-  useEffect(() => {
-    if (quote) {
-      document.title = `Quote_${quote.quote_number}`;
-    }
-    if (shouldPrint && quote && !isLoading) {
-      setTimeout(() => {
-        window.print();
-      }, 800);
-    }
-  }, [shouldPrint, quote, isLoading]);
-
   // ── Font & Scale ────────────────────────────────────────────────
   // Defined before any early return (Rules of Hooks).
   // quote?.settings may be undefined while loading — defaults handle that.
@@ -44,18 +33,19 @@ export default function PublicQuotePage({ params }: { params: Promise<{ token: s
     Inter:  'https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap',
     Roboto: 'https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&display=swap',
     Outfit: 'https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700&display=swap',
+    serif:  'https://fonts.googleapis.com/css2?family=Noto+Serif:wght@400;500;600;700&display=swap',
   };
 
   const FONT_STACK: Record<string, string> = {
     Inter:  '"Inter", ui-sans-serif, system-ui, sans-serif',
     Roboto: '"Roboto", ui-sans-serif, system-ui, sans-serif',
     Outfit: '"Outfit", ui-sans-serif, system-ui, sans-serif',
-    serif:  'ui-serif, Georgia, Cambria, "Times New Roman", Times, serif',
+    serif:  '"Noto Serif", "Times New Roman", Cambria, Times, serif',
   };
 
   const resolvedFontStack = FONT_STACK[fontFamily] ?? FONT_STACK['Inter'];
 
-  // Inject the Google Fonts <link> unconditionally — must be before any early return.
+  // Inject the Google Fonts <link> unconditionally before waitAndPrint — must be before any early return.
   useEffect(() => {
     const url = FONT_GOOGLE_URL[fontFamily];
     if (!url) return;
@@ -68,6 +58,62 @@ export default function PublicQuotePage({ params }: { params: Promise<{ token: s
     document.head.appendChild(link);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [fontFamily]);
+
+  useEffect(() => {
+    if (quote) {
+      document.title = `Quote_${quote.quote_number}`;
+    }
+    if (!shouldPrint || !quote || isLoading) return;
+
+    let cancelled = false;
+    const waitAndPrint = async () => {
+      await new Promise((r) => setTimeout(r, 350));
+      if (cancelled) return;
+      try {
+        const activeWebFont = fontFamily === 'serif' ? '"Noto Serif"' : `"${fontFamily}"`;
+        if ((document as any).fonts?.load) {
+          await Promise.race([
+            Promise.allSettled([
+              (document as any).fonts.load(`400 16px ${activeWebFont}`),
+              (document as any).fonts.load(`600 16px ${activeWebFont}`),
+              (document as any).fonts.load(`700 16px ${activeWebFont}`),
+            ]),
+            new Promise((r) => setTimeout(r, 2000)),
+          ]);
+        }
+        if ((document as any).fonts?.ready) {
+          await Promise.race([
+            (document as any).fonts.ready,
+            new Promise((r) => setTimeout(r, 2000)),
+          ]);
+        }
+        const imgs = Array.from(document.images || []);
+        await Promise.race([
+          Promise.all(
+            imgs.map((img) =>
+              img.complete
+                ? Promise.resolve()
+                : new Promise<void>((resolve) => {
+                    img.addEventListener("load", () => resolve(), { once: true });
+                    img.addEventListener("error", () => resolve(), { once: true });
+                  })
+            )
+          ),
+          new Promise((r) => setTimeout(r, 4000)),
+        ]);
+      } catch {
+        // Proceed to print even if readiness check fails
+      }
+      if (!cancelled) {
+        window.print();
+      }
+    };
+
+    waitAndPrint();
+    return () => {
+      cancelled = true;
+    };
+  }, [shouldPrint, quote, isLoading, fontFamily]);
 
   const quoteScale = quoteSettings.template_scale || 'Standard';
 
@@ -144,6 +190,8 @@ export default function PublicQuotePage({ params }: { params: Promise<{ token: s
         }
         .quote-container, .quote-container * {
           font-family: ${resolvedFontStack} !important;
+          font-variant-numeric: lining-nums tabular-nums !important;
+          font-feature-settings: "lnum" 1, "tnum" 1 !important;
         }
         @media print {
           @page {
