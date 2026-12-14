@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 100" fill="none">
+  <g transform="translate(8, 12) scale(0.76)">
+    <path d="M 5 20 L 5 80 L 25 100 L 85 100 L 85 75 L 30 75 L 30 20 Z" fill="#FFFFFF"/>
+    <path d="M 45 5 L 100 5 L 100 60 Z" fill="#EB5E28"/>
+  </g>
+  <text x="104" y="66" fill="#FFFFFF" font-family="Geist, Inter, Arial, Helvetica, sans-serif" font-size="46" font-weight="700" letter-spacing="8">LUMEO</text>
+</svg>
