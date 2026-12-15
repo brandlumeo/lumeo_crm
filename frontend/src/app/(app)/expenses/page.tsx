@@ -282,12 +282,17 @@ export default function ExpensesPage() {
   }, [activePool]);
 
   const kpiSettled = useMemo(() => {
-    const settledItems = activePool.filter((e) => e.status === "settled" || e.status === "approved");
+    const settledItems = activePool.filter((e) => e.status === "settled");
     return {
       count: settledItems.length,
       amount: settledItems.reduce((sum, e) => sum + toNumber(e.amount), 0),
     };
   }, [activePool]);
+
+  const kpiApprovedCount = useMemo(
+    () => activePool.filter((e) => e.status === "approved").length,
+    [activePool]
+  );
 
   const kpiBillable = useMemo(() => {
     const billableItems = activePool.filter((e) => e.is_billable && e.status !== "rejected");
@@ -732,7 +737,7 @@ export default function ExpensesPage() {
               {formatINR(kpiSettled.amount)}
             </div>
             <div className="text-[11px] text-muted mt-0.5 truncate">
-              {kpiSettled.count} disbursed transactions
+              {kpiSettled.count} disbursed{kpiApprovedCount > 0 ? ` · ${kpiApprovedCount} approved` : ""}
             </div>
           </div>
         </div>
@@ -982,7 +987,7 @@ export default function ExpensesPage() {
           </div>
         </div>
 
-        <div className="overflow-x-auto w-full min-w-0">
+        <div className="w-full min-w-0">
           {filteredClaims.length === 0 ? (
             <div className="py-16 text-center flex flex-col items-center justify-center gap-2">
               <Coins className="w-10 h-10 text-muted/40 stroke-1" />
@@ -999,21 +1004,9 @@ export default function ExpensesPage() {
               </button>
             </div>
           ) : (
-            <table className="w-full min-w-[950px] text-left text-xs">
-              <thead>
-                <tr className="border-b border-line bg-bone/60 text-muted uppercase tracking-wider text-[11px]">
-                  <th className="py-3 px-4 font-semibold">Date</th>
-                  <th className="py-3 px-4 font-semibold">Title & Merchant</th>
-                  <th className="py-3 px-4 font-semibold">Spender</th>
-                  <th className="py-3 px-4 font-semibold">Category</th>
-                  <th className="py-3 px-4 font-semibold">Type & Payment</th>
-                  <th className="py-3 px-4 font-semibold">Deal Context</th>
-                  <th className="py-3 px-4 font-semibold text-right">Amount</th>
-                  <th className="py-3 px-4 font-semibold text-center">Status</th>
-                  <th className="py-3 px-4 font-semibold text-right">Actions</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-line-2">
+            <>
+              {/* Mobile card layout */}
+              <div className="md:hidden divide-y divide-line-2">
                 {filteredClaims.map((exp) => {
                   const catConfig = CATEGORY_CONFIG[exp.category] || CATEGORY_CONFIG.misc;
                   const CatIcon = catConfig.icon;
@@ -1021,219 +1014,60 @@ export default function ExpensesPage() {
                   const canManage = isManager;
                   const canEdit = (isOwner || canManage) && exp.status === "pending";
                   const canDelete = (isOwner || canManage) && exp.status === "pending";
-
                   return (
-                    <tr key={exp.id} className="hover:bg-bone/40 transition-colors">
-                      {/* 1. Date */}
-                      <td className="py-3.5 px-4 whitespace-nowrap text-muted font-mono">
-                        <div className="font-semibold text-ink text-[12px]">
-                          {exp.expense_date ? formatShortDate(exp.expense_date) : "—"}
-                        </div>
-                        <div className="text-[10px] text-muted/80">
-                          Logged {new Date(exp.created_at).toLocaleDateString("en-IN", { month: "short", day: "numeric" })}
-                        </div>
-                      </td>
-
-                      {/* 2. Title & Merchant */}
-                      <td className="py-3.5 px-4">
-                        <div className="font-semibold text-ink text-[13px] leading-snug">
-                          {exp.title}
-                        </div>
-                        {exp.merchant && (
-                          <div className="flex items-center gap-1.5 mt-1">
-                            <span className="flex items-center gap-1 text-[11px] font-medium text-ink-2 bg-bone px-1.5 py-0.5 rounded border border-line">
-                              <Building2 className="w-3 h-3 text-muted" />
-                              {exp.merchant}
-                            </span>
-                          </div>
-                        )}
-                        {exp.description && (
-                          <div className="text-[11px] text-muted leading-relaxed line-clamp-1 mt-0.5" title={exp.description}>
-                            "{exp.description}"
-                          </div>
-                        )}
-                      </td>
-
-                      {/* 3. Spender */}
-                      <td className="py-3.5 px-4 whitespace-nowrap">
-                        <div className="flex items-center gap-2">
-                          <div className="w-7 h-7 rounded-full bg-emerald-100 text-emerald-800 font-bold text-[11px] flex items-center justify-center shrink-0 border border-emerald-200">
-                            {(() => {
-                              const nameStr = exp.user_full_name || exp.user_email || "U";
-                              const parts = nameStr.trim().split(" ");
-                              if (parts.length >= 2) {
-                                return (parts[0][0] + parts[1][0]).toUpperCase();
-                              }
-                              return nameStr.slice(0, 2).toUpperCase();
-                            })()}
-                          </div>
-                          <div className="min-w-0">
-                            <div className="font-semibold text-ink text-[12px] truncate max-w-[140px]" title={exp.user_full_name || exp.user_email}>
-                              {exp.user_full_name || exp.user_email?.split("@")[0]}
-                            </div>
-                            {exp.user_email && (
-                              <div className="text-[10px] text-muted truncate max-w-[140px]" title={exp.user_email}>
-                                {exp.user_email}
-                              </div>
+                    <div key={exp.id} className="p-4 space-y-2.5">
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="min-w-0 flex-1">
+                          <div className="font-semibold text-ink text-[13px] leading-snug break-words">{exp.title}</div>
+                          <div className="text-[11px] text-muted mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                            <span>{exp.expense_date ? formatShortDate(exp.expense_date) : "—"}</span>
+                            <span>•</span>
+                            <span className="truncate max-w-[160px]">{exp.user_full_name || exp.user_email?.split("@")[0]}</span>
+                            {exp.merchant && (
+                              <>
+                                <span>•</span>
+                                <span className="truncate max-w-[140px]">{exp.merchant}</span>
+                              </>
                             )}
                           </div>
                         </div>
-                      </td>
-
-                      {/* 4. Category */}
-                      <td className="py-3.5 px-4 whitespace-nowrap">
-                        <span
-                          className={cn(
-                            "inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-semibold border",
-                            catConfig.bg,
-                            catConfig.color,
-                            catConfig.border
-                          )}
-                        >
-                          <CatIcon className="w-3.5 h-3.5" />
-                          {catConfig.label}
-                        </span>
-                      </td>
-
-                      {/* 4. Type & Payment */}
-                      <td className="py-3.5 px-4 whitespace-nowrap">
-                        {exp.expense_type === "company_paid" ? (
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10.5px] font-bold uppercase bg-purple-50 dark:bg-purple-950/40 text-purple-800 dark:text-purple-300 border border-purple-200 dark:border-purple-800">
-                            <CreditCard className="w-3 h-3" />
-                            Direct Company Spend
-                          </span>
-                        ) : (
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10.5px] font-bold uppercase bg-blue-50 dark:bg-blue-950/40 text-blue-800 dark:text-blue-300 border border-blue-200 dark:border-blue-800">
-                            <Wallet className="w-3 h-3" />
-                            Reimbursement Claim
-                          </span>
-                        )}
-                        <div className="text-[10px] text-muted mt-0.5">
-                          {exp.payment_method_display || exp.payment_method}
+                        <div className="text-right shrink-0">
+                          <div className="font-mono font-bold text-sm text-ink">{formatINR(toNumber(exp.amount))}</div>
+                          <div className="mt-1">
+                            <span className={cn(
+                              "inline-block px-2 py-0.5 rounded-full text-[9.5px] font-bold uppercase border",
+                              exp.status === "settled" ? "bg-blue-50 text-blue-800 border-blue-200" :
+                              exp.status === "approved" ? "bg-emerald-50 text-emerald-800 border-emerald-200" :
+                              exp.status === "rejected" ? "bg-rose-50 text-rose-800 border-rose-200" :
+                              "bg-amber-50 text-amber-800 border-amber-200"
+                            )}>
+                              {exp.status === "pending" ? "Pending" : exp.status}
+                            </span>
+                          </div>
                         </div>
-                      </td>
-
-                      {/* 5. Deal Context & Billable */}
-                      <td className="py-3.5 px-4 whitespace-nowrap">
-                        {exp.deal ? (
-                          <div className="flex flex-col gap-0.5">
-                            <span className="inline-flex items-center gap-1 text-[11.5px] font-medium text-accent">
-                              <FolderOpen className="w-3.5 h-3.5" />
-                              <span className="truncate max-w-[140px]" title={exp.deal_name || "Deal"}>
-                                {exp.deal_name || "Deal"}
-                              </span>
-                            </span>
-                            {exp.is_billable && (
-                              <span className="inline-flex items-center gap-0.5 text-[9.5px] font-bold text-emerald-800 bg-emerald-50 border border-emerald-200 px-1 py-0.2 rounded w-fit">
-                                <Sparkles className="w-2.5 h-2.5" />
-                                Billable to Client
-                              </span>
-                            )}
-                          </div>
-                        ) : exp.is_billable ? (
-                          <span className="inline-flex items-center gap-0.5 text-[10px] font-bold text-emerald-800 bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 rounded">
-                            <Sparkles className="w-3 h-3" />
-                            Billable
+                      </div>
+                      <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className={cn("inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-semibold border", catConfig.bg, catConfig.color, catConfig.border)}>
+                            <CatIcon className="w-3 h-3" />
+                            {catConfig.label}
                           </span>
-                        ) : (
-                          <span className="text-muted/60 font-mono text-[11px]">—</span>
-                        )}
-                      </td>
-
-                      {/* 6. Amount */}
-                      <td className="py-3.5 px-4 text-right whitespace-nowrap">
-                        <div className="font-mono font-bold text-[13.5px] text-ink">
-                          {formatINR(toNumber(exp.amount))}
+                          <span className="text-[10px] text-muted">
+                            {exp.expense_type === "company_paid" ? "Company Paid" : "Reimbursement"}
+                          </span>
                         </div>
-                        {exp.tax_amount && toNumber(exp.tax_amount) > 0 && (
-                          <div className="text-[10px] text-muted font-mono">
-                            Incl. {formatINR(toNumber(exp.tax_amount))} tax
-                          </div>
-                        )}
-                      </td>
-
-                      {/* 7. Status */}
-                      <td className="py-3.5 px-4 text-center whitespace-nowrap">
-                        {exp.status === "approved" && (
-                          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-bold uppercase bg-emerald-50 text-emerald-800 border border-emerald-200">
-                            <CheckCircle2 className="w-3 h-3" />
-                            Approved
-                          </span>
-                        )}
-                        {exp.status === "settled" && (
-                          <div className="flex flex-col items-center">
-                            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-bold uppercase bg-blue-50 text-blue-800 border border-blue-200">
-                              <Check className="w-3 h-3" />
-                              Settled
-                            </span>
-                            {exp.settlement_reference && (
-                              <span className="text-[9.5px] text-muted font-mono mt-0.5" title={exp.settlement_reference}>
-                                Ref: {exp.settlement_reference}
-                              </span>
-                            )}
-                          </div>
-                        )}
-                        {exp.status === "pending" && (
-                          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-bold uppercase bg-amber-50 text-amber-800 border border-amber-200">
-                            <Clock className="w-3 h-3" />
-                            Pending Review
-                          </span>
-                        )}
-                        {exp.status === "rejected" && (
-                          <div className="flex flex-col items-center">
-                            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-bold uppercase bg-rose-50 text-rose-800 border border-rose-200">
-                              <X className="w-3 h-3" />
-                              Rejected
-                            </span>
-                            {exp.manager_notes && (
-                              <span className="text-[9.5px] text-rose-700/80 truncate max-w-[120px] mt-0.5" title={exp.manager_notes}>
-                                "{exp.manager_notes}"
-                              </span>
-                            )}
-                          </div>
-                        )}
-                      </td>
-
-                      {/* 8. Actions */}
-                      <td className="py-3.5 px-4 text-right whitespace-nowrap">
-                        <div className="flex items-center justify-end gap-1.5">
-                          {/* Receipt Lightbox View */}
-                          {exp.receipt ? (
-                            <button
-                              onClick={() => setLightboxExpense(exp)}
-                              className="p-1.5 text-muted hover:text-ink hover:bg-bone rounded border border-line transition-colors"
-                              title="View receipt"
-                            >
-                              <Receipt className="w-3.5 h-3.5 text-ink-2" />
-                            </button>
-                          ) : (
-                            <span className="p-1.5 text-muted/30 cursor-not-allowed" title="No receipt uploaded">
+                        <div className="flex items-center gap-1.5">
+                          {exp.receipt && (
+                            <button onClick={() => setLightboxExpense(exp)} className="p-1.5 text-muted hover:text-ink rounded border border-line" title="View receipt">
                               <Receipt className="w-3.5 h-3.5" />
-                            </span>
+                            </button>
                           )}
-
-                          {/* Manager: Approve / Reject for Pending */}
                           {canManage && exp.status === "pending" && (
                             <>
-                              <button
-                                onClick={() => handleApprove(exp)}
-                                disabled={approveMutation.isPending}
-                                className="px-2 py-1 text-[11px] font-semibold rounded bg-emerald-700 hover:bg-emerald-800 text-white transition-all shadow-2xs"
-                                title="Approve claim"
-                              >
-                                Approve
-                              </button>
-                              <button
-                                onClick={() => setRejectExpenseItem(exp)}
-                                className="px-2 py-1 text-[11px] font-semibold rounded bg-rose-50 text-rose-700 hover:bg-rose-100 border border-rose-200 transition-all"
-                                title="Reject claim"
-                              >
-                                Reject
-                              </button>
+                              <button onClick={() => handleApprove(exp)} className="px-2 py-1 text-[10px] font-semibold rounded bg-emerald-700 text-white">Approve</button>
+                              <button onClick={() => setRejectExpenseItem(exp)} className="px-2 py-1 text-[10px] font-semibold rounded bg-rose-50 text-rose-700 border border-rose-200">Reject</button>
                             </>
                           )}
-
-                          {/* Manager: Settle / Disburse for Approved */}
                           {canManage && exp.status === "approved" && (
                             <button
                               onClick={() => {
@@ -1242,42 +1076,311 @@ export default function ExpensesPage() {
                                 setSettleReference("");
                                 setSettleNotes("");
                               }}
-                              className="px-2 py-1 text-[11px] font-semibold rounded bg-blue-700 hover:bg-blue-800 text-white transition-all shadow-2xs flex items-center gap-1"
-                              title="Disburse payout and mark settled"
+                              className="px-2 py-1 text-[10px] font-semibold rounded bg-blue-700 text-white"
                             >
-                              <Check className="w-3 h-3" />
                               Settle
                             </button>
                           )}
-
-                          {/* Edit (Pending only) */}
                           {canEdit && (
-                            <button
-                              onClick={() => openEditExpenseModal(exp)}
-                              className="p-1.5 text-muted hover:text-ink hover:bg-bone rounded border border-line transition-colors"
-                              title="Edit claim"
-                            >
+                            <button onClick={() => openEditExpenseModal(exp)} className="p-1.5 text-muted hover:text-ink rounded border border-line" title="Edit claim">
                               <Edit3 className="w-3.5 h-3.5" />
                             </button>
                           )}
-
-                          {/* Delete (Pending only) */}
                           {canDelete && (
-                            <button
-                              onClick={() => setDeleteExpenseItem(exp)}
-                              className="p-1.5 text-rose-500 hover:text-rose-700 hover:bg-rose-50 rounded border border-rose-200 transition-colors"
-                              title="Delete claim"
-                            >
+                            <button onClick={() => setDeleteExpenseItem(exp)} className="p-1.5 text-rose-500 hover:text-rose-700 rounded border border-rose-200" title="Delete claim">
                               <Trash2 className="w-3.5 h-3.5" />
                             </button>
                           )}
                         </div>
-                      </td>
-                    </tr>
+                      </div>
+                    </div>
                   );
                 })}
-              </tbody>
-            </table>
+              </div>
+
+              {/* Desktop table layout */}
+              <div className="hidden md:block overflow-x-auto w-full min-w-0">
+                <table className="w-full text-left text-xs">
+                  <thead>
+                    <tr className="border-b border-line bg-bone/60 text-muted uppercase tracking-wider text-[10.5px]">
+                      <th className="py-3 px-2.5 font-semibold whitespace-nowrap">Date</th>
+                      <th className="py-3 px-2.5 font-semibold">Title &amp; Merchant</th>
+                      <th className="py-3 px-2.5 font-semibold whitespace-nowrap">Spender</th>
+                      <th className="py-3 px-2.5 font-semibold whitespace-nowrap">Category</th>
+                      <th className="py-3 px-2.5 font-semibold whitespace-nowrap">Type &amp; Payment</th>
+                      <th className="py-3 px-2.5 font-semibold whitespace-nowrap hidden xl:table-cell">Deal</th>
+                      <th className="py-3 px-2.5 font-semibold text-right whitespace-nowrap">Amount</th>
+                      <th className="py-3 px-2.5 font-semibold text-center whitespace-nowrap">Status</th>
+                      <th className="py-3 px-2.5 font-semibold text-right whitespace-nowrap">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-line-2">
+                    {filteredClaims.map((exp) => {
+                      const catConfig = CATEGORY_CONFIG[exp.category] || CATEGORY_CONFIG.misc;
+                      const CatIcon = catConfig.icon;
+                      const isOwner = user?.id === exp.user;
+                      const canManage = isManager;
+                      const canEdit = (isOwner || canManage) && exp.status === "pending";
+                      const canDelete = (isOwner || canManage) && exp.status === "pending";
+
+                      return (
+                        <tr key={exp.id} className="hover:bg-bone/40 transition-colors">
+                          {/* 1. Date */}
+                          <td className="py-3 px-2.5 whitespace-nowrap text-muted font-mono">
+                            <div className="font-semibold text-ink text-[11.5px]">
+                              {exp.expense_date ? formatShortDate(exp.expense_date) : "—"}
+                            </div>
+                            <div className="text-[10px] text-muted/80">
+                              {new Date(exp.created_at).toLocaleDateString("en-IN", { month: "short", day: "numeric" })}
+                            </div>
+                          </td>
+
+                          {/* 2. Title & Merchant */}
+                          <td className="py-3 px-2.5 min-w-[160px] max-w-[230px]">
+                            <div className="font-semibold text-ink text-[12.5px] leading-snug line-clamp-2 break-words" title={exp.title}>
+                              {exp.title}
+                            </div>
+                            {exp.merchant && (
+                              <div className="flex items-center gap-1 mt-1">
+                                <span className="inline-flex items-center gap-1 text-[10.5px] font-medium text-ink-2 bg-bone px-1.5 py-0.5 rounded border border-line max-w-[190px] truncate" title={exp.merchant}>
+                                  <Building2 className="w-2.5 h-2.5 text-muted shrink-0" />
+                                  <span className="truncate">{exp.merchant}</span>
+                                </span>
+                              </div>
+                            )}
+                            {exp.description && (
+                              <div className="text-[10.5px] text-muted leading-snug truncate mt-0.5" title={exp.description}>
+                                &ldquo;{exp.description}&rdquo;
+                              </div>
+                            )}
+                          </td>
+
+                          {/* 3. Spender */}
+                          <td className="py-3 px-2.5 whitespace-nowrap">
+                            <div className="flex items-center gap-1.5">
+                              <div className="w-6 h-6 rounded-full bg-emerald-100 text-emerald-800 font-bold text-[10px] flex items-center justify-center shrink-0 border border-emerald-200">
+                                {(() => {
+                                  const nameStr = exp.user_full_name || exp.user_email || "U";
+                                  const parts = nameStr.trim().split(" ");
+                                  if (parts.length >= 2) {
+                                    return (parts[0][0] + parts[1][0]).toUpperCase();
+                                  }
+                                  return nameStr.slice(0, 2).toUpperCase();
+                                })()}
+                              </div>
+                              <div className="min-w-0">
+                                <div className="font-semibold text-ink text-[11.5px] truncate max-w-[110px]" title={exp.user_full_name || exp.user_email}>
+                                  {exp.user_full_name || exp.user_email?.split("@")[0]}
+                                </div>
+                                {exp.user_email && (
+                                  <div className="text-[10px] text-muted truncate max-w-[110px]" title={exp.user_email}>
+                                    {exp.user_email}
+                                  </div>
+                                )}
+                              </div>
+                            </div>
+                          </td>
+
+                          {/* 4. Category */}
+                          <td className="py-3 px-2.5 whitespace-nowrap">
+                            <span
+                              className={cn(
+                                "inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10.5px] font-semibold border",
+                                catConfig.bg,
+                                catConfig.color,
+                                catConfig.border
+                              )}
+                            >
+                              <CatIcon className="w-3 h-3 shrink-0" />
+                              {catConfig.label}
+                            </span>
+                          </td>
+
+                          {/* 5. Type & Payment */}
+                          <td className="py-3 px-2.5 whitespace-nowrap">
+                            {exp.expense_type === "company_paid" ? (
+                              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-bold uppercase bg-purple-50 dark:bg-purple-950/40 text-purple-800 dark:text-purple-300 border border-purple-200 dark:border-purple-800">
+                                <CreditCard className="w-2.5 h-2.5" />
+                                Company Paid
+                              </span>
+                            ) : (
+                              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-bold uppercase bg-blue-50 dark:bg-blue-950/40 text-blue-800 dark:text-blue-300 border border-blue-200 dark:border-blue-800">
+                                <Wallet className="w-2.5 h-2.5" />
+                                Reimbursement
+                              </span>
+                            )}
+                            <div className="text-[10px] text-muted mt-0.5 truncate max-w-[130px]" title={exp.payment_method_display || exp.payment_method}>
+                              {exp.payment_method_display || exp.payment_method}
+                            </div>
+                          </td>
+
+                          {/* 6. Deal Context */}
+                          <td className="py-3 px-2.5 whitespace-nowrap hidden xl:table-cell">
+                            {exp.deal ? (
+                              <div className="flex flex-col gap-0.5">
+                                <span className="inline-flex items-center gap-1 text-[11px] font-medium text-accent">
+                                  <FolderOpen className="w-3 h-3" />
+                                  <span className="truncate max-w-[110px]" title={exp.deal_name || "Deal"}>
+                                    {exp.deal_name || "Deal"}
+                                  </span>
+                                </span>
+                                {exp.is_billable && (
+                                  <span className="inline-flex items-center gap-0.5 text-[9.5px] font-bold text-emerald-800 bg-emerald-50 border border-emerald-200 px-1 py-0.2 rounded w-fit">
+                                    <Sparkles className="w-2.5 h-2.5" />
+                                    Billable
+                                  </span>
+                                )}
+                              </div>
+                            ) : exp.is_billable ? (
+                              <span className="inline-flex items-center gap-0.5 text-[10px] font-bold text-emerald-800 bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 rounded">
+                                <Sparkles className="w-2.5 h-2.5" />
+                                Billable
+                              </span>
+                            ) : (
+                              <span className="text-muted/60 font-mono text-[11px]">—</span>
+                            )}
+                          </td>
+
+                          {/* 7. Amount */}
+                          <td className="py-3 px-2.5 text-right whitespace-nowrap">
+                            <div className="font-mono font-bold text-[12.5px] text-ink tabular-nums">
+                              {formatINR(toNumber(exp.amount))}
+                            </div>
+                            {exp.tax_amount && toNumber(exp.tax_amount) > 0 && (
+                              <div className="text-[10px] text-muted font-mono">
+                                Incl. {formatINR(toNumber(exp.tax_amount))} tax
+                              </div>
+                            )}
+                          </td>
+
+                          {/* 8. Status */}
+                          <td className="py-3 px-2.5 text-center whitespace-nowrap">
+                            {exp.status === "approved" && (
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[9.5px] font-bold uppercase bg-emerald-50 text-emerald-800 border border-emerald-200">
+                                <CheckCircle2 className="w-2.5 h-2.5" />
+                                Approved
+                              </span>
+                            )}
+                            {exp.status === "settled" && (
+                              <div className="flex flex-col items-center">
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[9.5px] font-bold uppercase bg-blue-50 text-blue-800 border border-blue-200">
+                                  <Check className="w-2.5 h-2.5" />
+                                  Settled
+                                </span>
+                                {exp.settlement_reference && (
+                                  <span className="text-[9.5px] text-muted font-mono mt-0.5 truncate max-w-[90px]" title={exp.settlement_reference}>
+                                    Ref: {exp.settlement_reference}
+                                  </span>
+                                )}
+                              </div>
+                            )}
+                            {exp.status === "pending" && (
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[9.5px] font-bold uppercase bg-amber-50 text-amber-800 border border-amber-200">
+                                <Clock className="w-2.5 h-2.5" />
+                                Pending
+                              </span>
+                            )}
+                            {exp.status === "rejected" && (
+                              <div className="flex flex-col items-center">
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[9.5px] font-bold uppercase bg-rose-50 text-rose-800 border border-rose-200">
+                                  <X className="w-2.5 h-2.5" />
+                                  Rejected
+                                </span>
+                                {exp.manager_notes && (
+                                  <span className="text-[9.5px] text-rose-700/80 truncate max-w-[100px] mt-0.5" title={exp.manager_notes}>
+                                    &ldquo;{exp.manager_notes}&rdquo;
+                                  </span>
+                                )}
+                              </div>
+                            )}
+                          </td>
+
+                          {/* 9. Actions */}
+                          <td className="py-3 px-2.5 text-right whitespace-nowrap">
+                            <div className="flex items-center justify-end gap-1">
+                              {/* Receipt Lightbox View */}
+                              {exp.receipt ? (
+                                <button
+                                  onClick={() => setLightboxExpense(exp)}
+                                  className="p-1.5 text-muted hover:text-ink hover:bg-bone rounded border border-line transition-colors"
+                                  title="View receipt"
+                                >
+                                  <Receipt className="w-3.5 h-3.5 text-ink-2" />
+                                </button>
+                              ) : (
+                                <span className="p-1.5 text-muted/30 cursor-not-allowed" title="No receipt uploaded">
+                                  <Receipt className="w-3.5 h-3.5" />
+                                </span>
+                              )}
+
+                              {/* Manager: Approve / Reject for Pending */}
+                              {canManage && exp.status === "pending" && (
+                                <>
+                                  <button
+                                    onClick={() => handleApprove(exp)}
+                                    disabled={approveMutation.isPending}
+                                    className="px-2 py-1 text-[10.5px] font-semibold rounded bg-emerald-700 hover:bg-emerald-800 text-white transition-all shadow-2xs"
+                                    title="Approve claim"
+                                  >
+                                    Approve
+                                  </button>
+                                  <button
+                                    onClick={() => setRejectExpenseItem(exp)}
+                                    className="px-2 py-1 text-[10.5px] font-semibold rounded bg-rose-50 text-rose-700 hover:bg-rose-100 border border-rose-200 transition-all"
+                                    title="Reject claim"
+                                  >
+                                    Reject
+                                  </button>
+                                </>
+                              )}
+
+                              {/* Manager: Settle / Disburse for Approved */}
+                              {canManage && exp.status === "approved" && (
+                                <button
+                                  onClick={() => {
+                                    setSettleExpenseItem(exp);
+                                    setSettleDate(new Date().toISOString().slice(0, 10));
+                                    setSettleReference("");
+                                    setSettleNotes("");
+                                  }}
+                                  className="px-2 py-1 text-[10.5px] font-semibold rounded bg-blue-700 hover:bg-blue-800 text-white transition-all shadow-2xs flex items-center gap-1"
+                                  title="Disburse payout and mark settled"
+                                >
+                                  <Check className="w-3 h-3" />
+                                  Settle
+                                </button>
+                              )}
+
+                              {/* Edit (Pending only) */}
+                              {canEdit && (
+                                <button
+                                  onClick={() => openEditExpenseModal(exp)}
+                                  className="p-1.5 text-muted hover:text-ink hover:bg-bone rounded border border-line transition-colors"
+                                  title="Edit claim"
+                                >
+                                  <Edit3 className="w-3.5 h-3.5" />
+                                </button>
+                              )}
+
+                              {/* Delete (Pending only) */}
+                              {canDelete && (
+                                <button
+                                  onClick={() => setDeleteExpenseItem(exp)}
+                                  className="p-1.5 text-rose-500 hover:text-rose-700 hover:bg-rose-50 rounded border border-rose-200 transition-colors"
+                                  title="Delete claim"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              )}
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </>
           )}
         </div>
       </div>
