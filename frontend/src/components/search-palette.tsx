@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
-import { Search, X, Loader2, Users, Layers, CheckSquare, UserCircle2, LayoutDashboard, CreditCard, Settings, Navigation, FileText, Receipt, Package, Ticket as TicketIcon, ShoppingCart, CalendarDays } from "lucide-react";
+import { Search, X, Loader2, Users, Layers, CheckSquare, UserCircle2, LayoutDashboard, CreditCard, Settings, Navigation, FileText, Receipt, Package, Ticket as TicketIcon, ShoppingCart, CalendarDays, Truck } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { useDebounce } from "use-debounce";
 
@@ -17,6 +17,7 @@ const quickLinks = [
   { label: "Tasks", path: "/tasks", icon: CheckSquare },
   { label: "Invoices", path: "/invoices", icon: FileText },
   { label: "Quotes", path: "/quotes", icon: FileText },
+  { label: "Delivery Notes", path: "/delivery-notes", icon: Truck },
   { label: "Tickets", path: "/tickets", icon: TicketIcon },
   { label: "Products", path: "/products", icon: Package },
   { label: "Orders", path: "/orders", icon: ShoppingCart },

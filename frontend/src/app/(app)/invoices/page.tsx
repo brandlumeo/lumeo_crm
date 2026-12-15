@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import { useInvoices, useCreateInvoice, useUpdateInvoice, useDeleteInvoice, useCustomerPage, useDealPage, useCurrentCompany, useAddInvoicePayment, useUnits, useInvoiceNumberAvailability } from "@/lib/queries";
 import { downloadInvoicePdf, downloadReceiptPdf } from "@/lib/api";
-import { FileText, Plus, Search, Loader2, Copy, Check, ExternalLink, Download, Trash2, DollarSign, Edit2, Receipt, CheckCircle2, Clock, AlertCircle, Wallet, X } from "lucide-react";
+import { FileText, Plus, Search, Loader2, Copy, Check, ExternalLink, Download, Trash2, DollarSign, Edit2, Receipt, CheckCircle2, Clock, AlertCircle, Wallet, X, Truck } from "lucide-react";
 import Link from "next/link";
 import { toast } from "sonner";
 import { formatCurrency } from "@/lib/utils";
@@ -668,6 +668,13 @@ export default function InvoicesPage() {
                           <Trash2 className="w-4 h-4" />
                         </button>
                         <ShareButton docType="invoice" docId={invoice.id} />
+                        <Link
+                          href={`/delivery-notes?source=invoice&id=${invoice.id}`}
+                          className="p-2 text-ink hover:bg-bone-2 rounded-md transition-colors border border-line"
+                          title="Create Delivery Note"
+                        >
+                          <Truck className="w-4 h-4" />
+                        </Link>
                         <button
                           onClick={() => window.open(`/public/invoice/${invoice.public_token}?print=true`, '_blank')}
                           className="p-2 text-ink hover:bg-bone-2 rounded-md transition-colors border border-line"

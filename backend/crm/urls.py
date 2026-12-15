@@ -46,6 +46,8 @@ from .views import (
     PublicInvoicePaypalPayView,
     PublicInvoiceVerifyPaypalPaymentView,
     OrderViewSet,
+    DeliveryNoteViewSet,
+    PublicDeliveryNoteView,
     EventViewSet,
     NoticeViewSet,
     ServiceCategoryViewSet,
@@ -99,6 +101,7 @@ router.register("booking-links", BookingLinkViewSet, basename="booking-link")
 router.register("campaigns", CampaignViewSet, basename="campaign")
 router.register("tickets", TicketViewSet, basename="ticket")
 router.register("orders", OrderViewSet, basename="order")
+router.register("delivery-notes", DeliveryNoteViewSet, basename="delivery-note")
 router.register("events", EventViewSet, basename="event")
 router.register("notices", NoticeViewSet, basename="notice")
 router.register("vendors", VendorViewSet, basename="vendor")
@@ -127,6 +130,7 @@ urlpatterns = [
     path('webhooks/whatsapp/', WhatsAppWebhookView.as_view(), name='whatsapp_webhook'),
     path('webhooks/meta-leads/', MetaLeadAdsWebhookView.as_view(), name='meta_leads_webhook'),
     path('public/quote/<uuid:token>/', PublicQuoteView.as_view(), name='public_quote'),
+    path('public/delivery-note/<uuid:token>/', PublicDeliveryNoteView.as_view(), name='public_delivery_note'),
     path('public/<str:doc_type>/<uuid:token>/pdf/', PublicDocumentPdfView.as_view(), name='public_document_pdf'),
     path('share/<str:doc_type>/<int:pk>/', DocumentShareView.as_view(), name='document_share'),
     path('public/invoice/<uuid:token>/', PublicInvoiceView.as_view(), name='public_invoice'),

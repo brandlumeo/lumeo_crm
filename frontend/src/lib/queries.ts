@@ -159,6 +159,14 @@ import {
   createOrder,
   updateOrder,
   deleteOrder,
+  fetchDeliveryNotes,
+  createDeliveryNote,
+  createDeliveryNoteFromSource,
+  checkDeliveryNoteNumber,
+  updateDeliveryNote,
+  deleteDeliveryNote,
+  fetchPublicDeliveryNote,
+  signPublicDeliveryNote,
   fetchEvents,
   fetchCalendarEvents,
   createEvent,
@@ -1686,6 +1694,79 @@ export function useDeleteOrder() {
   return useMutation({
     mutationFn: deleteOrder,
     onSuccess: () => { queryClient.invalidateQueries({ queryKey: ["crm", "orders"] }); },
+  });
+}
+
+// ── Delivery Notes ────────────────────────────────────────────────────────────
+
+export function useDeliveryNotes(params?: ListParams) {
+  return useQuery({
+    queryKey: ["crm", "delivery-notes", params],
+    queryFn: () => fetchDeliveryNotes(params),
+    enabled: authenticated(),
+  });
+}
+
+export function useDeliveryNoteNumberAvailability(number: string, excludeId?: number | null) {
+  const trimmed = number.trim();
+  return useQuery({
+    queryKey: ["crm", "delivery-note-number-check", trimmed, excludeId ?? null],
+    queryFn: () => checkDeliveryNoteNumber(trimmed, excludeId),
+    enabled: authenticated() && trimmed.length > 0,
+    staleTime: 0,
+  });
+}
+
+export function useCreateDeliveryNote() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: createDeliveryNote,
+    onSuccess: () => { queryClient.invalidateQueries({ queryKey: ["crm", "delivery-notes"] }); },
+  });
+}
+
+export function useCreateDeliveryNoteFromSource() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: createDeliveryNoteFromSource,
+    onSuccess: () => { queryClient.invalidateQueries({ queryKey: ["crm", "delivery-notes"] }); },
+  });
+}
+
+export function useUpdateDeliveryNote() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, payload }: { id: number; payload: import("@/lib/types").DeliveryNoteInput | Partial<import("@/lib/types").DeliveryNoteInput> }) =>
+      updateDeliveryNote(id, payload),
+    onSuccess: () => { queryClient.invalidateQueries({ queryKey: ["crm", "delivery-notes"] }); },
+  });
+}
+
+export function useDeleteDeliveryNote() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: deleteDeliveryNote,
+    onSuccess: () => { queryClient.invalidateQueries({ queryKey: ["crm", "delivery-notes"] }); },
+  });
+}
+
+export function usePublicDeliveryNote(token: string) {
+  return useQuery({
+    queryKey: ["public", "delivery-note", token],
+    queryFn: () => fetchPublicDeliveryNote(token),
+    enabled: !!token,
+  });
+}
+
+export function useSignPublicDeliveryNote() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ token, payload }: { token: string; payload: { receiver_signature: string; received_by_name: string } }) =>
+      signPublicDeliveryNote(token, payload),
+    onSuccess: (_, variables) => {
+      queryClient.invalidateQueries({ queryKey: ["public", "delivery-note", variables.token] });
+      queryClient.invalidateQueries({ queryKey: ["crm", "delivery-notes"] });
+    },
   });
 }
 

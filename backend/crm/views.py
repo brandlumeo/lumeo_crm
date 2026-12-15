@@ -15,7 +15,7 @@ from rest_framework import status
 from django.db.models import Q
 
 from rest_framework.decorators import action
-from .models import Customer, Deal, Lead, Note, Task, Activity, Attachment, Product, Quote, QuoteTemplate, Invoice, CustomFieldDefinition, WorkflowRule, WorkflowSequence, SMTPConfig, EmailTemplate, WebhookSubscription, WebhookDeliveryLog, Campaign, Ticket, TicketComment, Order, Event, Notice, ServiceCategory, Project, Timesheet, Vendor, PurchaseOrder, Bill, BillPayment, WhatsAppMessage, Income
+from .models import Customer, Deal, Lead, Note, Task, Activity, Attachment, Product, Quote, QuoteTemplate, Invoice, CustomFieldDefinition, WorkflowRule, WorkflowSequence, SMTPConfig, EmailTemplate, WebhookSubscription, WebhookDeliveryLog, Campaign, Ticket, TicketComment, Order, DeliveryNote, DeliveryNoteItem, Event, Notice, ServiceCategory, Project, Timesheet, Vendor, PurchaseOrder, Bill, BillPayment, WhatsAppMessage, Income
 from companies.models import Unit, PaymentMethod, InvoiceSettings
 from companies.serializers import UnitSerializer, PaymentMethodSerializer, InvoiceSettingsSerializer
 from .permissions import CompanyRBACPermission, AdminOnlyRBACPermission
@@ -42,6 +42,7 @@ from .serializers import (
     TicketSerializer,
     TicketCommentSerializer,
     OrderSerializer,
+    DeliveryNoteSerializer,
     EventSerializer,
     NoticeSerializer,
     ServiceCategorySerializer,
@@ -2967,4 +2968,159 @@ class IncomeViewSet(CompanyScopedModelViewSet):
                 pass
 
         return queryset
+
+
+# ── Delivery Notes ───────────────────────────────────────────────────────────
+
+class DeliveryNoteViewSet(CompanyScopedModelViewSet):
+    serializer_class = DeliveryNoteSerializer
+    queryset = (
+        DeliveryNote.objects
+        .select_related("company", "customer", "source_invoice", "source_quote", "source_order", "created_by")
+        .prefetch_related("items")
+    )
+    search_fields = ("delivery_note_number", "reference_number", "customer_name", "customer__name", "driver_name")
+    ordering_fields = ("delivery_date", "created_at", "delivery_note_number", "status")
+    ordering = ("-delivery_date", "-created_at")
+
+    def apply_business_filters(self, queryset):
+        status_val = self.request.query_params.get("status")
+        if status_val:
+            queryset = queryset.filter(status=status_val)
+        customer_id = self.request.query_params.get("customer")
+        if customer_id:
+            queryset = queryset.filter(customer_id=customer_id)
+        return queryset
+
+    @action(detail=False, methods=["get"], url_path="check-number")
+    def check_number(self, request):
+        number = (request.query_params.get("number") or "").strip()
+        exclude_id = request.query_params.get("exclude_id")
+        if not number:
+            return Response({"available": True, "exists": False, "number": ""})
+        qs = DeliveryNote.objects.filter(company=request.user.company, delivery_note_number__iexact=number)
+        if exclude_id:
+            try:
+                qs = qs.exclude(pk=int(exclude_id))
+            except (TypeError, ValueError):
+                pass
+        exists = qs.exists()
+        return Response({"available": not exists, "exists": exists, "number": number})
+
+    @action(detail=False, methods=["post"], url_path="from-source")
+    def create_from_source(self, request):
+        source_type = (request.data.get("source_type") or "").strip().lower()
+        source_id = request.data.get("source_id")
+        if source_type not in ("invoice", "quote", "order") or not source_id:
+            return Response({"detail": "source_type ('invoice'|'quote'|'order') and source_id are required."}, status=400)
+
+        company = request.user.company
+        customer = None
+        customer_name = ""
+        customer_email = ""
+        customer_phone = ""
+        delivery_address = (request.data.get("delivery_address") or "").strip()
+        reference_number = ""
+        items_payload = []
+        fk_kwargs = {}
+
+        if source_type == "invoice":
+            src = get_object_or_404(Invoice.objects.select_related("customer").prefetch_related("items"), pk=source_id, company=company)
+            fk_kwargs["source_invoice"] = src
+            reference_number = src.invoice_number
+            customer = src.customer
+            for it in src.items.all():
+                items_payload.append({
+                    "product": it.product_id,
+                    "name": it.name,
+                    "description": it.description or "",
+                    "quantity": it.quantity,
+                    "unit": it.unit or "",
+                })
+        elif source_type == "quote":
+            src = get_object_or_404(Quote.objects.select_related("customer").prefetch_related("items"), pk=source_id, company=company)
+            fk_kwargs["source_quote"] = src
+            reference_number = src.quote_number
+            customer = src.customer
+            for it in src.items.all():
+                items_payload.append({
+                    "product": it.product_id,
+                    "name": it.name,
+                    "description": it.description or "",
+                    "quantity": it.quantity,
+                    "unit": it.unit or "",
+                })
+        else:
+            src = get_object_or_404(Order.objects.select_related("customer").prefetch_related("items"), pk=source_id, company=company)
+            fk_kwargs["source_order"] = src
+            reference_number = src.order_number
+            customer = src.customer
+            for it in src.items.all():
+                items_payload.append({
+                    "product": it.product_id,
+                    "name": it.name,
+                    "description": it.description or "",
+                    "quantity": it.quantity,
+                    "unit": "",
+                })
+
+        if customer:
+            customer_name = customer.name
+            customer_email = customer.email
+            customer_phone = customer.phone
+            if not delivery_address and isinstance(customer.custom_data, dict):
+                delivery_address = customer.custom_data.get("address", "") or ""
+        elif source_type == "quote":
+            customer_name = getattr(src, "client_name", "") or ""
+            customer_email = getattr(src, "client_email", "") or ""
+            customer_phone = getattr(src, "client_phone", "") or ""
+            if not delivery_address:
+                delivery_address = getattr(src, "client_address", "") or ""
+
+        payload = {
+            "customer": customer.id if customer else None,
+            "customer_name": customer_name,
+            "customer_email": customer_email,
+            "customer_phone": customer_phone,
+            "reference_number": (request.data.get("reference_number") or reference_number).strip(),
+            "delivery_address": delivery_address,
+            "delivery_note_number": (request.data.get("delivery_note_number") or "").strip(),
+            "driver_name": (request.data.get("driver_name") or "").strip(),
+            "vehicle_number": (request.data.get("vehicle_number") or "").strip(),
+            "notes": (request.data.get("notes") or "").strip(),
+            "terms": (request.data.get("terms") or "").strip(),
+            "items": items_payload,
+        }
+        if request.data.get("delivery_date"):
+            payload["delivery_date"] = request.data.get("delivery_date")
+
+        serializer = DeliveryNoteSerializer(data=payload, context={"request": request})
+        serializer.is_valid(raise_exception=True)
+        note = serializer.save(company=company, created_by=request.user, **fk_kwargs)
+        return Response(DeliveryNoteSerializer(note, context={"request": request}).data, status=201)
+
+
+class PublicDeliveryNoteView(APIView):
+    permission_classes = []
+
+    def get(self, request, token):
+        note = get_object_or_404(
+            DeliveryNote.objects.select_related("company", "customer", "source_invoice", "source_quote", "source_order").prefetch_related("items"),
+            public_token=token,
+        )
+        return Response(DeliveryNoteSerializer(note, context={"request": request}).data)
+
+    def post(self, request, token):
+        note = get_object_or_404(DeliveryNote, public_token=token)
+        signature_data = request.data.get("receiver_signature") or ""
+        received_by_name = (request.data.get("received_by_name") or "").strip()
+        if not signature_data or not received_by_name:
+            return Response({"error": "Signature and receiver name are required"}, status=400)
+
+        note.receiver_signature = signature_data
+        note.received_by_name = received_by_name
+        note.received_at = dj_timezone.now()
+        note.status = DeliveryNote.Status.DELIVERED
+        note.save(update_fields=["receiver_signature", "received_by_name", "received_at", "status", "updated_at"])
+        return Response({"message": "Delivery confirmed and signed successfully"})
 

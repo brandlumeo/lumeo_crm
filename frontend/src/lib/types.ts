@@ -730,6 +730,77 @@ export interface InvoiceInput {
   items: InvoiceLineItem[];
 }
 
+export interface DeliveryNoteItem {
+  id?: number;
+  product?: number | null;
+  name: string;
+  description?: string;
+  quantity: number | string;
+  unit?: string;
+  remarks?: string;
+}
+
+export interface DeliveryNote {
+  id: number;
+  company: CompanySummary;
+  customer: number | null;
+  customer_details?: {
+    id: number;
+    name: string;
+    email?: string;
+    phone?: string;
+    custom_data?: { address?: string | null; [key: string]: any };
+  } | null;
+  customer_name: string;
+  customer_email: string;
+  customer_phone: string;
+  source_invoice?: number | null;
+  source_quote?: number | null;
+  source_order?: number | null;
+  source_info?: { type: "invoice" | "quote" | "order"; id: number; number: string } | null;
+  delivery_note_number: string;
+  reference_number: string;
+  delivery_date: string;
+  delivery_address: string;
+  status: "draft" | "dispatched" | "in_transit" | "delivered" | "cancelled";
+  driver_name: string;
+  vehicle_number: string;
+  notes: string;
+  terms: string;
+  public_token: string;
+  delivered_by_name: string;
+  received_by_name: string;
+  received_at: string | null;
+  receiver_signature: string;
+  items: DeliveryNoteItem[];
+  settings?: any;
+  created_by_name?: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface DeliveryNoteInput {
+  delivery_note_number?: string;
+  customer?: number | null;
+  customer_name?: string;
+  customer_email?: string;
+  customer_phone?: string;
+  source_invoice?: number | null;
+  source_quote?: number | null;
+  source_order?: number | null;
+  reference_number?: string;
+  delivery_date?: string;
+  delivery_address?: string;
+  status?: string;
+  driver_name?: string;
+  vehicle_number?: string;
+  notes?: string;
+  terms?: string;
+  delivered_by_name?: string;
+  received_by_name?: string;
+  items: DeliveryNoteItem[];
+}
+
 export interface CustomFieldDefinition {
   id: number;
   company: CompanySummary;

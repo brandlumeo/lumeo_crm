@@ -1,6 +1,7 @@
 "use client";
 import { ShareButton } from "@/components/share-button";
 
+import Link from "next/link";
 import { useState, useEffect, useMemo } from "react";
 import { toast } from "sonner";
 import { CheckSquare, Square, 
@@ -17,6 +18,7 @@ import { CheckSquare, Square,
   ChevronDown,
   X,
   PlusCircle,
+  Truck,
 } from "lucide-react";
 import { CurrencyIcon } from "@/components/currency-symbol";
 
@@ -246,7 +248,7 @@ function OrderDrawer({
         </div>
 
         {/* Footer */}
-        <div className="pl-6 pr-20 md:pr-24 py-4 border-t border-line bg-bone shrink-0 flex justify-between items-center">
+        <div className="pl-6 pr-20 md:pr-24 py-4 border-t border-line bg-bone shrink-0 flex justify-between items-center gap-2">
           <button
             onClick={() => {
               if (confirm(`Delete order ${order.order_number}?`)) {
@@ -258,9 +260,17 @@ function OrderDrawer({
           >
             <Trash2 className="w-4 h-4" /> Delete
           </button>
-          <button onClick={onClose} className="btn btn-secondary text-sm">
-            Close
-          </button>
+          <div className="flex items-center gap-2">
+            <Link
+              href={`/delivery-notes?source=order&id=${order.id}`}
+              className="btn btn-primary text-sm inline-flex items-center gap-1.5"
+            >
+              <Truck className="w-4 h-4" /> Delivery Note
+            </Link>
+            <button onClick={onClose} className="btn btn-secondary text-sm">
+              Close
+            </button>
+          </div>
         </div>
       </div>
     </>
@@ -669,7 +679,14 @@ export default function OrdersPage() {
                             })}
                           </span>
                           {/* stopPropagation: the share dialog must not open the order drawer */}
-                          <span onClick={(e) => e.stopPropagation()}>
+                          <span onClick={(e) => e.stopPropagation()} className="inline-flex items-center gap-1.5">
+                            <Link
+                              href={`/delivery-notes?source=order&id=${order.id}`}
+                              className="p-1.5 text-ink hover:bg-bone-2 rounded-md border border-line transition-colors"
+                              title="Create Delivery Note"
+                            >
+                              <Truck className="w-3.5 h-3.5" />
+                            </Link>
                             <ShareButton docType="order" docId={order.id} className="p-1.5" />
                           </span>
                         </div>

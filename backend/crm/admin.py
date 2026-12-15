@@ -1,7 +1,7 @@
 from django.contrib import admin
 from .models import (
     Customer, Deal, Lead, Note, Task, Project, Product, Quote, Invoice,
-    InvoicePayment, Ticket, TicketComment, Order, Event, Notice, Timesheet,
+    InvoicePayment, Ticket, TicketComment, Order, DeliveryNote, DeliveryNoteItem, Event, Notice, Timesheet,
     Vendor, PurchaseOrder, Bill, Campaign, EmailTemplate, SMTPConfig,
     WorkflowRule, WorkflowSequence, CustomFieldDefinition, WhatsAppMessage, DailyRevenue
 )
@@ -175,3 +175,11 @@ class WhatsAppMessageAdmin(admin.ModelAdmin):
 class DailyRevenueAdmin(admin.ModelAdmin):
     list_display = ("date", "company", "total_revenue")
     list_filter = ("company",)
+
+
+@admin.register(DeliveryNote)
+class DeliveryNoteAdmin(admin.ModelAdmin):
+    list_display = ("delivery_note_number", "company", "customer_name", "reference_number", "delivery_date", "status")
+    list_filter = ("company", "status", "delivery_date")
+    search_fields = ("delivery_note_number", "reference_number", "customer_name", "customer__name")
+    ordering = ("-delivery_date", "-created_at")

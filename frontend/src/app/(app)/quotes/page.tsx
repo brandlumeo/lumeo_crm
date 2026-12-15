@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useState, useEffect, useMemo, Suspense } from "react";
 import { useSearchParams } from "next/navigation";
 import { 
@@ -12,7 +13,7 @@ import {
   FileText, Plus, Search, Loader2, Copy, Check, ExternalLink, Download, 
   Trash2, Edit2, Eye, Sparkles, Building2, User, Calendar, Clock, 
   Layers, DollarSign, ShieldAlert, CheckCircle2, ChevronRight, X,
-  ChevronDown, BookmarkPlus, Star
+  ChevronDown, BookmarkPlus, Star, Truck
 } from "lucide-react";
 import { EmptyState } from "@/components/empty-state";
 import { SkeletonTable } from "@/components/skeleton-table";
@@ -654,6 +655,14 @@ function QuotesPageContent() {
                             </button>
 
                             <ShareButton docType="quote" docId={quote.id} className="p-1.5" />
+
+                            <Link
+                              href={`/delivery-notes?source=quote&id=${quote.id}`}
+                              className="p-1.5 text-ink hover:bg-bone-2 rounded-md transition-colors border border-line"
+                              title="Create Delivery Note"
+                            >
+                              <Truck className="w-4 h-4" />
+                            </Link>
 
                             {/* Download PDF Button */}
                             <button

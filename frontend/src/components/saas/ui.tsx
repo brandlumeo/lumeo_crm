@@ -352,11 +352,11 @@ export function Modal({ open, onOpenChange, title, description, children, footer
         <Dialog.Overlay className="fixed inset-0 z-[90] bg-black/70 backdrop-blur-sm" />
         <Dialog.Content
           className={cn(
-            "fixed left-1/2 top-1/2 z-[91] max-h-[90vh] w-[calc(100vw-2rem)] -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-2xl border border-white/10 bg-[#101016] text-white shadow-2xl focus:outline-none",
+            "fixed left-1/2 top-1/2 z-[91] flex max-h-[90vh] w-[calc(100vw-2rem)] -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-2xl border border-white/10 bg-[#101016] text-white shadow-2xl focus:outline-none",
             wide ? "max-w-2xl" : "max-w-md",
           )}
         >
-          <div className="flex items-start justify-between gap-4 border-b border-white/[0.06] p-5">
+          <div className="flex shrink-0 items-start justify-between gap-4 border-b border-white/[0.06] p-5">
             <div>
               <Dialog.Title className="font-serif text-[22px] leading-tight">{title}</Dialog.Title>
               {description ? (
@@ -369,8 +369,8 @@ export function Modal({ open, onOpenChange, title, description, children, footer
               <X className="h-4 w-4" />
             </Dialog.Close>
           </div>
-          <div className="p-5">{children}</div>
-          {footer && <div className="flex justify-end gap-2 border-t border-white/[0.06] p-4">{footer}</div>}
+          <div className="flex-1 overflow-y-auto p-5">{children}</div>
+          {footer && <div className="flex shrink-0 justify-end gap-2 border-t border-white/[0.06] p-4">{footer}</div>}
         </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>

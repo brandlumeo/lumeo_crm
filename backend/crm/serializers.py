@@ -3,7 +3,7 @@ from django.contrib.auth import get_user_model
 from rest_framework import serializers
 
 from companies.models import Company
-from .models import Customer, Deal, Lead, Note, Task, Activity, Attachment, Product, Quote, QuoteLineItem, QuoteTemplate, Invoice, InvoiceLineItem, InvoicePayment, CustomFieldDefinition, WorkflowRule, WorkflowSequence, WorkflowStep, WorkflowRun, SMTPConfig, EmailTemplate, WebhookSubscription, WebhookDeliveryLog, EmailAccount, EmailMessage, CalendarAccount, BookingLink, Campaign, Ticket, TicketComment, Order, OrderItem, Event, Notice, ServiceCategory, Project, Timesheet, Vendor, PurchaseOrder, PurchaseOrderItem, Bill, BillItem, BillPayment, WhatsAppMessage, Income
+from .models import Customer, Deal, Lead, Note, Task, Activity, Attachment, Product, Quote, QuoteLineItem, QuoteTemplate, Invoice, InvoiceLineItem, InvoicePayment, CustomFieldDefinition, WorkflowRule, WorkflowSequence, WorkflowStep, WorkflowRun, SMTPConfig, EmailTemplate, WebhookSubscription, WebhookDeliveryLog, EmailAccount, EmailMessage, CalendarAccount, BookingLink, Campaign, Ticket, TicketComment, Order, OrderItem, DeliveryNote, DeliveryNoteItem, Event, Notice, ServiceCategory, Project, Timesheet, Vendor, PurchaseOrder, PurchaseOrderItem, Bill, BillItem, BillPayment, WhatsAppMessage, Income
 
 
 
@@ -2270,4 +2270,169 @@ class IncomeSerializer(serializers.ModelSerializer):
             name = f"{obj.created_by.first_name} {obj.created_by.last_name}".strip()
             return name if name else obj.created_by.username
         return "System"
+
+
+class DeliveryNoteItemSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = DeliveryNoteItem
+        fields = ("id", "product", "name", "description", "quantity", "unit", "remarks")
+
+
+class DeliveryNoteSerializer(CompanyScopedSerializer):
+    delivery_note_number = serializers.CharField(max_length=50, required=False, allow_blank=True)
+    items = DeliveryNoteItemSerializer(many=True, required=False)
+    customer_details = CustomerSerializer(source="customer", read_only=True)
+    settings = serializers.SerializerMethodField()
+    source_info = serializers.SerializerMethodField()
+    created_by_name = serializers.SerializerMethodField()
+
+    def get_settings(self, obj):
+        if not obj.company:
+            return None
+        try:
+            settings = obj.company.invoice_settings
+            request = self.context.get("request")
+            return PublicInvoiceSettingsSerializer(settings, context={"request": request}).data
+        except Exception:
+            return None
+
+    def get_source_info(self, obj):
+        if obj.source_invoice_id and obj.source_invoice:
+            return {"type": "invoice", "id": obj.source_invoice_id, "number": obj.source_invoice.invoice_number}
+        if obj.source_quote_id and obj.source_quote:
+            return {"type": "quote", "id": obj.source_quote_id, "number": obj.source_quote.quote_number}
+        if obj.source_order_id and obj.source_order:
+            return {"type": "order", "id": obj.source_order_id, "number": obj.source_order.order_number}
+        return None
+
+    def get_created_by_name(self, obj):
+        if obj.created_by:
+            name = f"{obj.created_by.first_name} {obj.created_by.last_name}".strip()
+            return name if name else obj.created_by.username
+        return None
+
+    class Meta:
+        model = DeliveryNote
+        fields = (
+            "id",
+            "company",
+            "company_id",
+            "customer",
+            "customer_id",
+            "customer_details",
+            "customer_name",
+            "customer_email",
+            "customer_phone",
+            "source_invoice",
+            "source_quote",
+            "source_order",
+            "source_info",
+            "delivery_note_number",
+            "reference_number",
+            "delivery_date",
+            "delivery_address",
+            "status",
+            "driver_name",
+            "vehicle_number",
+            "notes",
+            "terms",
+            "public_token",
+            "delivered_by_name",
+            "received_by_name",
+            "received_at",
+            "receiver_signature",
+            "items",
+            "settings",
+            "created_by_name",
+            "created_at",
+            "updated_at",
+        )
+        read_only_fields = ("id", "public_token", "created_at", "updated_at")
+        validators = []
+
+    def _resolve_company(self):
+        if self.instance is not None:
+            return self.instance.company
+        request = self.context.get("request")
+        user = getattr(request, "user", None)
+        if user and getattr(user, "company", None):
+            return user.company
+        return None
+
+    def validate_delivery_note_number(self, value):
+        cleaned = (value or "").strip()
+        if self.instance is not None and not cleaned:
+            raise serializers.ValidationError("Delivery note number cannot be blank.")
+        if cleaned:
+            qs = DeliveryNote.objects.filter(delivery_note_number__iexact=cleaned)
+            company = self._resolve_company()
+            if company is not None:
+                qs = qs.filter(company=company)
+            if self.instance is not None:
+                qs = qs.exclude(pk=self.instance.pk)
+            if qs.exists():
+                raise serializers.ValidationError(f"Delivery note number '{cleaned}' already exists.")
+        return cleaned
+
+    def create(self, validated_data):
+        from django.db import IntegrityError
+        items_data = validated_data.pop("items", [])
+        request = self.context.get("request")
+        user = getattr(request, "user", None)
+        company = validated_data.get("company") or (user.company if user and hasattr(user, "company") else None)
+        if user and not validated_data.get("created_by"):
+            validated_data["created_by"] = user
+
+        # Snapshot customer details if linked customer provided without explicit contact fields
+        customer = validated_data.get("customer")
+        if customer:
+            if not validated_data.get("customer_name"):
+                validated_data["customer_name"] = customer.name
+            if not validated_data.get("customer_email"):
+                validated_data["customer_email"] = customer.email
+            if not validated_data.get("customer_phone"):
+                validated_data["customer_phone"] = customer.phone
+            if not validated_data.get("delivery_address") and isinstance(customer.custom_data, dict):
+                validated_data["delivery_address"] = customer.custom_data.get("address", "") or ""
+
+        custom_number = (validated_data.get("delivery_note_number") or "").strip()
+        if custom_number:
+            validated_data["delivery_note_number"] = custom_number
+        else:
+            base_count = DeliveryNote.objects.filter(company=company).count() if company else 0
+            while True:
+                candidate = f"DN-{str(base_count + 1).zfill(5)}"
+                dup_qs = DeliveryNote.objects.filter(delivery_note_number__iexact=candidate)
+                if company is not None:
+                    dup_qs = dup_qs.filter(company=company)
+                if not dup_qs.exists():
+                    validated_data["delivery_note_number"] = candidate
+                    break
+                base_count += 1
+
+        try:
+            note = super().create(validated_data)
+        except IntegrityError:
+            raise serializers.ValidationError(
+                {"delivery_note_number": f"Delivery note number '{validated_data.get('delivery_note_number')}' already exists."}
+            )
+
+        for item_data in items_data:
+            DeliveryNoteItem.objects.create(delivery_note=note, **item_data)
+        return note
+
+    def update(self, instance, validated_data):
+        from django.db import IntegrityError
+        items_data = validated_data.pop("items", None)
+        try:
+            note = super().update(instance, validated_data)
+        except IntegrityError:
+            raise serializers.ValidationError(
+                {"delivery_note_number": f"Delivery note number '{validated_data.get('delivery_note_number')}' already exists."}
+            )
+        if items_data is not None:
+            note.items.all().delete()
+            for item_data in items_data:
+                DeliveryNoteItem.objects.create(delivery_note=note, **item_data)
+        return note
 

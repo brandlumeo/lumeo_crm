@@ -1442,6 +1442,90 @@ class OrderItem(models.Model):
         return f"{self.name} x {self.quantity}"
 
 
+# ── Delivery Notes ───────────────────────────────────────────────────────────
+
+class DeliveryNote(models.Model):
+    class Status(models.TextChoices):
+        DRAFT = "draft", "Draft"
+        DISPATCHED = "dispatched", "Dispatched"
+        IN_TRANSIT = "in_transit", "In Transit"
+        DELIVERED = "delivered", "Delivered"
+        CANCELLED = "cancelled", "Cancelled"
+
+    company = models.ForeignKey(Company, on_delete=models.CASCADE, related_name="delivery_notes")
+    customer = models.ForeignKey(
+        "Customer",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="delivery_notes",
+    )
+    customer_name = models.CharField(max_length=255, blank=True, default="")
+    customer_email = models.EmailField(blank=True, default="")
+    customer_phone = models.CharField(max_length=50, blank=True, default="")
+
+    source_invoice = models.ForeignKey(
+        Invoice, on_delete=models.SET_NULL, null=True, blank=True, related_name="delivery_notes"
+    )
+    source_quote = models.ForeignKey(
+        Quote, on_delete=models.SET_NULL, null=True, blank=True, related_name="delivery_notes"
+    )
+    source_order = models.ForeignKey(
+        Order, on_delete=models.SET_NULL, null=True, blank=True, related_name="delivery_notes"
+    )
+
+    delivery_note_number = models.CharField(max_length=50, db_index=True)
+    reference_number = models.CharField(max_length=100, blank=True, default="")
+    delivery_date = models.DateField(default=timezone.localdate, db_index=True)
+    delivery_address = models.TextField(blank=True, default="")
+    status = models.CharField(max_length=20, choices=Status.choices, default=Status.DRAFT, db_index=True)
+
+    driver_name = models.CharField(max_length=150, blank=True, default="")
+    vehicle_number = models.CharField(max_length=100, blank=True, default="")
+    notes = models.TextField(blank=True, default="")
+    terms = models.TextField(blank=True, default="")
+
+    public_token = models.UUIDField(default=uuid.uuid4, editable=False, unique=True)
+    delivered_by_name = models.CharField(max_length=255, blank=True, default="")
+    received_by_name = models.CharField(max_length=255, blank=True, default="")
+    received_at = models.DateTimeField(null=True, blank=True)
+    receiver_signature = models.TextField(blank=True, default="")
+
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="created_delivery_notes"
+    )
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ("-delivery_date", "-created_at")
+        indexes = [
+            models.Index(fields=("company", "status")),
+        ]
+        constraints = [
+            models.UniqueConstraint(
+                fields=("company", "delivery_note_number"),
+                name="uniq_company_delivery_note_number",
+            )
+        ]
+
+    def __str__(self):
+        return f"{self.delivery_note_number} ({self.status})"
+
+
+class DeliveryNoteItem(models.Model):
+    delivery_note = models.ForeignKey(DeliveryNote, on_delete=models.CASCADE, related_name="items")
+    product = models.ForeignKey("Product", on_delete=models.SET_NULL, null=True, blank=True)
+    name = models.CharField(max_length=255)
+    description = models.TextField(blank=True, default="")
+    quantity = models.DecimalField(max_digits=12, decimal_places=2, default=1)
+    unit = models.CharField(max_length=50, blank=True, default="")
+    remarks = models.CharField(max_length=255, blank=True, default="")
+
+    def __str__(self):
+        return f"{self.name} x {self.quantity}"
+
+
 # ── Events ───────────────────────────────────────────────────────────────────
 
 class Event(models.Model):

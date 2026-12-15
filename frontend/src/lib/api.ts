@@ -176,6 +176,7 @@ const endpoints = {
   campaigns: "/crm/campaigns/",
   tickets: "/crm/tickets/",
   orders: "/crm/orders/",
+  deliveryNotes: "/crm/delivery-notes/",
   events: "/crm/events/",
   notices: "/crm/notices/",
   income: "/crm/income/",
@@ -1780,6 +1781,59 @@ export async function updateOrder(id: number, payload: any) {
 
 export async function deleteOrder(id: number) {
   await api.delete(`${endpoints.orders}${id}/`);
+}
+
+// ── Delivery Notes ───────────────────────────────────────────────────────────
+
+export async function fetchDeliveryNotes(params?: ListParams) {
+  return listPage<import("./types").DeliveryNote>(endpoints.deliveryNotes, params);
+}
+
+export async function createDeliveryNote(payload: import("./types").DeliveryNoteInput) {
+  const { data } = await api.post<import("./types").DeliveryNote>(endpoints.deliveryNotes, payload);
+  return data;
+}
+
+export async function createDeliveryNoteFromSource(payload: {
+  source_type: "invoice" | "quote" | "order";
+  source_id: number;
+  delivery_date?: string;
+  delivery_address?: string;
+  reference_number?: string;
+  delivery_note_number?: string;
+  driver_name?: string;
+  vehicle_number?: string;
+  notes?: string;
+}) {
+  const { data } = await api.post<import("./types").DeliveryNote>(`${endpoints.deliveryNotes}from-source/`, payload);
+  return data;
+}
+
+export async function checkDeliveryNoteNumber(number: string, excludeId?: number | null) {
+  const { data } = await api.get<{ available: boolean; exists: boolean; number: string }>(
+    `${endpoints.deliveryNotes}check-number/`,
+    { params: { number, ...(excludeId ? { exclude_id: excludeId } : {}) } }
+  );
+  return data;
+}
+
+export async function updateDeliveryNote(id: number, payload: Partial<import("./types").DeliveryNoteInput>) {
+  const { data } = await api.patch<import("./types").DeliveryNote>(`${endpoints.deliveryNotes}${id}/`, payload);
+  return data;
+}
+
+export async function deleteDeliveryNote(id: number) {
+  await api.delete(`${endpoints.deliveryNotes}${id}/`);
+}
+
+export async function fetchPublicDeliveryNote(token: string) {
+  const { data } = await api.get<import("./types").DeliveryNote>(`/crm/public/delivery-note/${token}/`);
+  return data;
+}
+
+export async function signPublicDeliveryNote(token: string, payload: { receiver_signature: string; received_by_name: string }) {
+  const { data } = await api.post<{ message: string }>(`/crm/public/delivery-note/${token}/`, payload);
+  return data;
 }
 
 // ── Events ───────────────────────────────────────────────────────────────────

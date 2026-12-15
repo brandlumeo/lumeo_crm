@@ -233,6 +233,7 @@ export function Sidebar({ onClose }: { onClose?: () => void }) {
         { label: "Invoices", href: "/invoices" },
         { label: "Income", href: "/income" },
         { label: "Quotes", href: "/quotes" },
+        { label: "Delivery Notes", href: "/delivery-notes" },
         { label: "Vendors", href: "/vendors" },
         { label: "Purchase Orders", href: "/purchase-orders" },
         { label: "Bills", href: "/bills" },
