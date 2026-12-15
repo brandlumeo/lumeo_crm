@@ -317,7 +317,7 @@ export default function OrdersPage() {
 
   // ── Stats computed from all orders ──────────────────────────────────────
   // We do a separate all-orders query for stats
-  const { data: allData } = useOrders({ page: 1, ordering: "-created_at" });
+  const { data: allData } = useOrders({ page: 1, page_size: 500, ordering: "-created_at" });
   const allOrders: any[] = allData?.results ?? [];
 
   const stats = useMemo(() => {

@@ -101,6 +101,11 @@ def test_invoice_payment_add_edit_delete_and_isolation(inv_pay_env):
     assert Decimal(res_down.data["amount_paid"]) == Decimal("30000.00")
     assert Decimal(res_down.data["amount_due"]) == Decimal("42000.00")
 
+    # Finance dashboard pending_receivables must reflect net due (42,000), not full total (72,000)
+    fin = c1.get("/api/v1/crm/finance-dashboard/", {"year": 2026, "month": 10})
+    assert fin.status_code == 200, fin.data
+    assert fin.data["kpis"]["pending_receivables"] == pytest.approx(42000.0)
+
     # 6. Delete payment -> status reverts to sent, paid = 0
     res_del = c1.delete(f"/api/v1/crm/invoices/{inv.id}/payments/{pay['id']}/")
     assert res_del.status_code == 200, res_del.data

@@ -387,11 +387,19 @@ class FinanceDashboardView(APIView):
             bills_pct = 0.0
             claims_pct = 0.0
 
-        # Outstanding Working Capital Balances
-        pending_receivables = Invoice.objects.filter(
+        # Outstanding Working Capital Balances (net of received partial payments)
+        open_invoices = Invoice.objects.filter(
             company=company,
-            status__in=["sent", "overdue", "partially_paid", "draft"]
-        ).aggregate(total=Sum(in_base("total")))["total"] or Decimal("0.00")
+            status__in=["sent", "overdue", "partially_paid", "draft"],
+        ).prefetch_related("payments")
+        pending_receivables = sum(
+            (
+                max(Decimal(str(inv.total or 0)) - inv.amount_paid, Decimal("0.00"))
+                * Decimal(str(inv.exchange_rate or 1))
+                for inv in open_invoices
+            ),
+            Decimal("0.00"),
+        )
 
         pending_payables = Bill.objects.filter(
             company=company,
@@ -409,6 +417,7 @@ class FinanceDashboardView(APIView):
         if tx_scope not in ["month", "all"]:
             tx_scope = "month"
 
+        tx_limit = 250 if tx_scope == "all" else 60
         recent_tx = []
 
         # 1. Payments received
@@ -418,7 +427,7 @@ class FinanceDashboardView(APIView):
                 Q(payment_date__year=year, payment_date__month=month) |
                 Q(payment_date__isnull=True, created_at__year=year, created_at__month=month)
             )
-        for p in pay_qs.select_related("invoice", "invoice__customer").order_by("-payment_date", "-id")[:60]:
+        for p in pay_qs.select_related("invoice", "invoice__customer").order_by("-payment_date", "-id")[:tx_limit]:
             cust_name = p.invoice.customer.name if p.invoice and p.invoice.customer else "Client"
             inv_num = p.invoice.invoice_number if p.invoice else ""
             recent_tx.append({
@@ -441,7 +450,7 @@ class FinanceDashboardView(APIView):
                 Q(issue_date__year=year, issue_date__month=month) |
                 Q(issue_date__isnull=True, updated_at__year=year, updated_at__month=month)
             )
-        for inv in inv_qs.select_related("customer").order_by("-issue_date", "-updated_at")[:60]:
+        for inv in inv_qs.select_related("customer").order_by("-issue_date", "-updated_at")[:tx_limit]:
             cust_name = inv.customer.name if inv.customer else "Client"
             recent_tx.append({
                 "id": f"inv-{inv.id}",
@@ -463,7 +472,7 @@ class FinanceDashboardView(APIView):
                 Q(date__year=year, date__month=month) |
                 Q(date__isnull=True, created_at__year=year, created_at__month=month)
             )
-        for inc in inc_qs.order_by("-date", "-id")[:60]:
+        for inc in inc_qs.order_by("-date", "-id")[:tx_limit]:
             recent_tx.append({
                 "id": f"income-{inc.id}",
                 "type": "inflow",
@@ -502,7 +511,7 @@ class FinanceDashboardView(APIView):
                 Q(payment_date__year=year, payment_date__month=month) |
                 Q(payment_date__isnull=True, created_at__year=year, created_at__month=month)
             )
-        for bp in bp_qs.select_related("bill", "bill__vendor").order_by("-payment_date", "-id")[:60]:
+        for bp in bp_qs.select_related("bill", "bill__vendor").order_by("-payment_date", "-id")[:tx_limit]:
             v_name = bp.bill.vendor.name if bp.bill and bp.bill.vendor else "Vendor"
             recent_tx.append({
                 "id": f"bill-pay-{bp.id}",
@@ -523,7 +532,7 @@ class FinanceDashboardView(APIView):
                 Q(bill_date__year=year, bill_date__month=month) |
                 Q(bill_date__isnull=True, due_date__year=year, due_date__month=month)
             )
-        for b in bill_qs.select_related("vendor").order_by("-bill_date", "-id")[:60]:
+        for b in bill_qs.select_related("vendor").order_by("-bill_date", "-id")[:tx_limit]:
             v_name = b.vendor.name if b.vendor else "Vendor"
             recent_tx.append({
                 "id": f"bill-{b.id}",
@@ -545,7 +554,7 @@ class FinanceDashboardView(APIView):
                 Q(expense_date__year=year, expense_date__month=month) |
                 Q(expense_date__isnull=True, created_at__year=year, created_at__month=month)
             )
-        for c in claim_qs.select_related("user").order_by("-expense_date", "-created_at")[:60]:
+        for c in claim_qs.select_related("user").order_by("-expense_date", "-created_at")[:tx_limit]:
             u_name = f"{c.user.first_name} {c.user.last_name}".strip() if c.user else "Employee"
             c_date = c.expense_date.strftime("%Y-%m-%d") if getattr(c, "expense_date", None) else c.created_at.strftime("%Y-%m-%d")
             c_cat = f"Expense ({c.get_category_display()})" if hasattr(c, "get_category_display") else "Employee Claim"
@@ -562,7 +571,7 @@ class FinanceDashboardView(APIView):
             })
 
         recent_tx.sort(key=lambda x: x["date"], reverse=True)
-        recent_tx = recent_tx[:250]
+        recent_tx = recent_tx[:500]
 
         response_data = {
             "year": year,

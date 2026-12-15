@@ -1168,8 +1168,12 @@ export type IncomeInput = {
   receipt?: File | null;
 };
 
-export async function fetchIncomes(params?: ListParams & { category?: string; payment_method?: string; year?: number; month?: number }) {
-  return listPage<Income>(endpoints.income, params);
+export async function fetchIncomes(params?: ListParams & { category?: string; payment_method?: string; year?: number; month?: number }): Promise<PaginatedResponse<Income>> {
+  if (params?.page) {
+    return listPage<Income>(endpoints.income, params);
+  }
+  const results = await fetchAllPages<Income>(endpoints.income, { page_size: 500, ...params });
+  return { count: results.length, next: null, previous: null, results };
 }
 
 export async function createIncome(payload: IncomeInput | FormData) {
