@@ -207,6 +207,86 @@ export function toNumber(amount: string | number) {
   return Number.isFinite(numeric) ? numeric : 0;
 }
 
+export function amountToWords(amount: number | string, currencyCode: string = "INR"): string {
+  const parsed = typeof amount === "number" ? amount : Number.parseFloat(String(amount || "0"));
+  if (!Number.isFinite(parsed)) return "";
+  const num = Math.round(parsed * 100) / 100;
+  const currency = (currencyCode || "INR").toUpperCase();
+
+  const currUnits: Record<string, [string, string]> = {
+    INR: ["Rupees", "Paise"],
+    USD: ["US Dollars", "Cents"],
+    EUR: ["Euros", "Cents"],
+    GBP: ["Pounds Sterling", "Pence"],
+    AED: ["UAE Dirhams", "Fils"],
+    CAD: ["Canadian Dollars", "Cents"],
+    AUD: ["Australian Dollars", "Cents"],
+    SGD: ["Singapore Dollars", "Cents"],
+  };
+  const [mainUnit, subUnit] = currUnits[currency] || [currency, "Cents"];
+
+  if (num <= 0) {
+    return `Zero ${mainUnit} Only`;
+  }
+
+  const ones = [
+    "", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine",
+    "Ten", "Eleven", "Twelve", "Thirteen", "Fourteen", "Fifteen", "Sixteen",
+    "Seventeen", "Eighteen", "Nineteen",
+  ];
+  const tens = ["", "", "Twenty", "Thirty", "Forty", "Fifty", "Sixty", "Seventy", "Eighty", "Ninety"];
+
+  const twoDigits = (n: number): string => {
+    if (n < 20) return ones[n] || "";
+    return (tens[Math.floor(n / 10)] || "") + (n % 10 === 0 ? "" : ` ${ones[n % 10]}`);
+  };
+
+  const threeDigits = (n: number): string => {
+    const h = Math.floor(n / 100);
+    const rem = n % 100;
+    let res = "";
+    if (h > 0) res += `${ones[h]} Hundred`;
+    if (rem > 0) res += (res ? " " : "") + twoDigits(rem);
+    return res;
+  };
+
+  const intPart = Math.floor(num);
+  const decPart = Math.round((num - intPart) * 100);
+  const parts: string[] = [];
+
+  if (intPart === 0) {
+    parts.push("Zero");
+  } else if (currency === "INR") {
+    const crores = Math.floor(intPart / 10000000);
+    const remAfterCrores = intPart % 10000000;
+    const lakhs = Math.floor(remAfterCrores / 100000);
+    const remAfterLakhs = remAfterCrores % 100000;
+    const thousands = Math.floor(remAfterLakhs / 1000);
+    const rem = remAfterLakhs % 1000;
+    if (crores > 0) parts.push(`${twoDigits(crores)} Crore`);
+    if (lakhs > 0) parts.push(`${twoDigits(lakhs)} Lakh`);
+    if (thousands > 0) parts.push(`${twoDigits(thousands)} Thousand`);
+    if (rem > 0) parts.push(threeDigits(rem));
+  } else {
+    const billions = Math.floor(intPart / 1000000000);
+    const remAfterBillions = intPart % 1000000000;
+    const millions = Math.floor(remAfterBillions / 1000000);
+    const remAfterMillions = remAfterBillions % 1000000;
+    const thousands = Math.floor(remAfterMillions / 1000);
+    const rem = remAfterMillions % 1000;
+    if (billions > 0) parts.push(`${threeDigits(billions)} Billion`);
+    if (millions > 0) parts.push(`${threeDigits(millions)} Million`);
+    if (thousands > 0) parts.push(`${threeDigits(thousands)} Thousand`);
+    if (rem > 0) parts.push(threeDigits(rem));
+  }
+
+  let res = `${parts.join(" ").trim()} ${mainUnit}`;
+  if (decPart > 0) {
+    res += ` and ${twoDigits(decPart)} ${subUnit}`;
+  }
+  return `${res} Only`;
+}
+
 export function buildSparkPath(values: number[], width = 200, height = 32) {
   if (values.length === 0) {
     return `M0,${height / 2} L${width},${height / 2}`;

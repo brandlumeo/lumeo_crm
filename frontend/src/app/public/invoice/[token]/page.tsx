@@ -10,7 +10,7 @@ import type ReactSignatureCanvas from "react-signature-canvas";
 const SignatureCanvas = dynamic(() => import("react-signature-canvas"), { ssr: false });
 import { Loader2, CheckCircle2, FileText, Download, CreditCard } from "lucide-react";
 import { InvoiceLineItem } from "@/lib/types";
-import { formatCurrency } from "@/lib/utils";
+import { formatCurrency, amountToWords } from "@/lib/utils";
 import { DocTaxBreakdown, docTaxIdLabel, invoiceTitle } from "@/components/tax-panel";
 import { PaymentQrCard } from "@/components/payment-qr-card";
 
@@ -570,7 +570,7 @@ export default function PublicInvoicePage({ params }: { params: Promise<{ token:
             </div>
 
             <div className="overflow-x-auto print:overflow-visible">
-              <table className="w-full text-left mb-10 print:mb-3 print:min-w-full relative z-10">
+              <table className="w-full text-left mb-4 print:mb-2 print:min-w-full relative z-10">
                 <thead>
                   <tr className="border-b-2 border-line bg-bone/40">
                     <th className="py-4 print:py-2 px-4 font-bold text-[11px] uppercase tracking-widest text-muted">Item</th>
@@ -603,6 +603,15 @@ export default function PublicInvoicePage({ params }: { params: Promise<{ token:
                   ))}
                 </tbody>
               </table>
+            </div>
+
+            <div className="mb-6 print:mb-2 px-4 py-2.5 print:py-1.5 rounded-lg bg-bone/30 border border-line/50 flex flex-wrap items-baseline justify-between gap-2 text-xs print:text-[11px] relative z-10 print:break-inside-avoid">
+              <span className="font-bold uppercase tracking-wider text-muted text-[10px] print:text-[9.5px] shrink-0">
+                Invoice Amount in Words
+              </span>
+              <span className="font-semibold text-ink">
+                {amountToWords(parseFloat(invoice.total || "0"), invoice.currency || invoice.company?.currency || "INR")}
+              </span>
             </div>
 
               <div className="flex flex-col md:flex-row print:flex print:flex-row justify-between items-start border-t border-line/60 pt-10 gap-8 print:gap-4 print:pt-3 relative z-10">

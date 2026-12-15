@@ -69,11 +69,17 @@ export default function InvoicesPage() {
   const [editInvoiceId, setEditInvoiceId] = useState<number | null>(null);
   const [editingCustomerFallback, setEditingCustomerFallback] = useState<any | null>(null);
   const [editingDealFallback, setEditingDealFallback] = useState<any | null>(null);
-  const [newInvoice, setNewInvoice] = useState<{ invoice_number: string, currency?: string, exchange_rate: number, customer_id: number | null, deal_id: number | null, payment_timing: "fixed" | "on_completion", due_date: string, notes: string, terms: string, items: { name: string, description?: string, quantity: number, unit_price: number, tax_rate: number, tax_category?: string, hsn_sac_code?: string, unit?: string }[] }>({ 
+  const localTodayIso = () => {
+    const now = new Date();
+    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+  };
+
+  const [newInvoice, setNewInvoice] = useState<{ invoice_number: string, currency?: string, exchange_rate: number, customer_id: number | null, deal_id: number | null, issue_date: string, payment_timing: "fixed" | "on_completion", due_date: string, notes: string, terms: string, items: { name: string, description?: string, quantity: number, unit_price: number | string, tax_rate: number, tax_category?: string, hsn_sac_code?: string, unit?: string }[] }>({ 
     invoice_number: "",
     currency: "", exchange_rate: 1,
     customer_id: null, 
     deal_id: null, 
+    issue_date: localTodayIso(),
     payment_timing: "fixed",
     due_date: "",
     notes: "",
@@ -221,6 +227,7 @@ export default function InvoicesPage() {
       exchange_rate: parseFloat(invoice.exchange_rate || "1") || 1,
       customer_id: resolvedCustomerId,
       deal_id: resolvedDealId,
+      issue_date: invoice.issue_date || "",
       payment_timing: !invoice.due_date && hasCompletionText ? "on_completion" : "fixed",
       due_date: invoice.due_date || "",
       notes: invoice.notes || "",
@@ -251,7 +258,12 @@ export default function InvoicesPage() {
     // Filter out items without a name
     const validItems = newInvoice.items
       .filter(item => item.name.trim() !== "")
-      .map(item => ({ ...item, ...lineTaxFields(item, taxSettings), hsn_sac_code: item.hsn_sac_code || "" }));
+      .map(item => ({
+        ...item,
+        unit_price: Number.isFinite(Number(item.unit_price)) ? Number(item.unit_price) : 0,
+        ...lineTaxFields(item, taxSettings),
+        hsn_sac_code: item.hsn_sac_code || "",
+      }));
 
     const currency = newInvoice.currency || baseCurrency;
     const payload: any = { customer: newInvoice.customer_id, items: validItems, currency, ...taxPayload(taxSettings) };
@@ -259,6 +271,7 @@ export default function InvoicesPage() {
       payload.exchange_rate = newInvoice.exchange_rate;
     }
     if (newInvoice.deal_id) payload.deal = newInvoice.deal_id;
+    if (newInvoice.issue_date) payload.issue_date = newInvoice.issue_date;
     const trimmedNumber = newInvoice.invoice_number.trim();
     const effectiveDueDate = newInvoice.payment_timing === "on_completion" ? null : (newInvoice.due_date || null);
     if (editInvoiceId) {
@@ -288,7 +301,7 @@ export default function InvoicesPage() {
           setEditInvoiceId(null);
           setEditingCustomerFallback(null);
           setEditingDealFallback(null);
-          setNewInvoice({ invoice_number: "", currency: "", exchange_rate: 1, customer_id: null, deal_id: null, payment_timing: "fixed", due_date: "", notes: "", terms: "", items: [{ name: "", description: "", quantity: 1, unit_price: 0, tax_rate: 0, unit: "" }] });
+          setNewInvoice({ invoice_number: "", currency: "", exchange_rate: 1, customer_id: null, deal_id: null, issue_date: localTodayIso(), payment_timing: "fixed", due_date: "", notes: "", terms: "", items: [{ name: "", description: "", quantity: 1, unit_price: 0, tax_rate: 0, unit: "" }] });
         },
         onError: (err: any) => {
           const data = err?.response?.data;
@@ -301,7 +314,7 @@ export default function InvoicesPage() {
         onSuccess: () => {
           toast.success("Invoice created.");
           setIsModalOpen(false);
-          setNewInvoice({ invoice_number: "", currency: "", exchange_rate: 1, customer_id: null, deal_id: null, payment_timing: "fixed", due_date: "", notes: "", terms: "", items: [{ name: "", description: "", quantity: 1, unit_price: 0, tax_rate: 0, unit: "" }] });
+          setNewInvoice({ invoice_number: "", currency: "", exchange_rate: 1, customer_id: null, deal_id: null, issue_date: localTodayIso(), payment_timing: "fixed", due_date: "", notes: "", terms: "", items: [{ name: "", description: "", quantity: 1, unit_price: 0, tax_rate: 0, unit: "" }] });
         },
         onError: (err: any) => {
           const data = err?.response?.data;
@@ -369,7 +382,7 @@ export default function InvoicesPage() {
             setEditInvoiceId(null);
             setEditingCustomerFallback(null);
             setEditingDealFallback(null);
-            setNewInvoice({ invoice_number: "", currency: "", exchange_rate: 1, customer_id: null, deal_id: null, payment_timing: "fixed", due_date: "", notes: "", terms: "", items: [{ name: "", description: "", quantity: 1, unit_price: 0, tax_rate: 0, unit: "" }] });
+            setNewInvoice({ invoice_number: "", currency: "", exchange_rate: 1, customer_id: null, deal_id: null, issue_date: localTodayIso(), payment_timing: "fixed", due_date: "", notes: "", terms: "", items: [{ name: "", description: "", quantity: 1, unit_price: 0, tax_rate: 0, unit: "" }] });
             setTaxSettings(initialTaxSettings(company));
             setIsModalOpen(true);
           }}
@@ -814,6 +827,16 @@ export default function InvoicesPage() {
               />
 
               <div>
+                <label className="block text-sm font-medium text-ink mb-1.5">Issue Date</label>
+                <input
+                  type="date"
+                  value={newInvoice.issue_date}
+                  onChange={(e) => setNewInvoice({ ...newInvoice, issue_date: e.target.value })}
+                  className="w-full px-3 py-2 bg-bone border border-line rounded-md text-sm outline-none focus:border-ink transition-colors"
+                />
+              </div>
+
+              <div className="sm:col-span-2">
                 <label className="block text-sm font-medium text-ink mb-1.5">Payment Timing</label>
                 <div className="grid grid-cols-2 gap-2 mb-2">
                   <button
@@ -938,8 +961,8 @@ export default function InvoicesPage() {
                           }}
                           className="w-full px-3 py-1.5 bg-bone border border-line rounded-md text-sm outline-none focus:border-ink transition-colors"
                         />
-                        <input
-                          type="text"
+                        <textarea
+                          rows={2}
                           placeholder="Item description (optional)"
                           value={item.description || ""}
                           onChange={(e) => {
@@ -947,7 +970,7 @@ export default function InvoicesPage() {
                             newItems[index].description = e.target.value;
                             setNewInvoice({ ...newInvoice, items: newItems });
                           }}
-                          className="w-full px-3 py-1.5 bg-bone border border-line rounded-md text-sm outline-none focus:border-ink transition-colors"
+                          className="w-full px-3 py-1.5 bg-bone border border-line rounded-md text-sm outline-none focus:border-ink transition-colors resize-y"
                         />
                         <div className="flex items-center gap-2 sm:gap-3">
                           <div className="w-20">
@@ -988,10 +1011,11 @@ export default function InvoicesPage() {
                               min="0"
                               step="0.01"
                               placeholder="Price"
-                              value={item.unit_price || ""}
+                              value={item.unit_price}
                               onChange={(e) => {
                                 const newItems = [...newInvoice.items];
-                                newItems[index].unit_price = parseFloat(e.target.value) || 0;
+                                const raw = e.target.value;
+                                newItems[index].unit_price = raw === "" ? "" : raw;
                                 setNewInvoice({ ...newInvoice, items: newItems });
                               }}
                               className="w-full px-3 py-1.5 bg-bone border border-line rounded-md text-sm outline-none focus:border-ink transition-colors"
