@@ -79,6 +79,7 @@ export type SaasStats = {
     new_users_30d: number;
     new_users_change: number | null;
     paid_share: number;
+    open_support_tickets?: number;
     currency: string;
   };
   series: { month: string; new_tenants: number; new_users: number; total_tenants: number; mrr: number; new_mrr: number }[];
@@ -177,6 +178,36 @@ export type BillingData = {
 type Params = Record<string, string | number | undefined | null>;
 const clean = (p: Params) => Object.fromEntries(Object.entries(p).filter(([, v]) => v !== undefined && v !== null && v !== ""));
 
+export type PlatformSupportReply = {
+  id: number;
+  author_name: string;
+  author_email?: string;
+  is_admin_reply: boolean;
+  body: string;
+  created_at: string;
+};
+
+export type PlatformSupportTicket = {
+  id: number;
+  subject: string;
+  message: string;
+  status: "open" | "in_progress" | "resolved" | "closed" | string;
+  priority: "low" | "medium" | "high" | "urgent" | string;
+  company: { id: string; name: string } | null;
+  submitted_by: { id: number | null; name: string; email: string };
+  assigned_to: { id: number; name: string; email: string } | null;
+  admin_notes: string;
+  reply_count: number;
+  resolved_at: string | null;
+  created_at: string;
+  updated_at: string;
+  replies?: PlatformSupportReply[];
+};
+
+export type SaasSupportTicketPage = Page<PlatformSupportTicket> & {
+  counts: { all: number; open: number; in_progress: number; resolved: number; closed: number };
+};
+
 export const saasApi = {
   stats: () => api.get<SaasStats>("/saas/stats/").then((r) => r.data),
   tenants: (p: Params) => api.get<Page<TenantRow>>("/saas/tenants/", { params: clean(p) }).then((r) => r.data),
@@ -195,6 +226,13 @@ export const saasApi = {
   lifecycleEvents: (p: Params) =>
     api.get<Page<{ id: number; kind: string; key: string; detail: string; created_at: string; company: { id: string; name: string } }>>("/saas/lifecycle/events/", { params: clean(p) }).then((r) => r.data),
   updateSettings: (body: Record<string, unknown>) => api.patch("/saas/settings/", body).then((r) => r.data),
+  supportTickets: (p: Params) => api.get<SaasSupportTicketPage>("/saas/support-tickets/", { params: clean(p) }).then((r) => r.data),
+  supportTicket: (id: number) => api.get<PlatformSupportTicket>(`/saas/support-tickets/${id}/`).then((r) => r.data),
+  updateSupportTicket: (id: number, body: Record<string, unknown>) =>
+    api.patch<PlatformSupportTicket>(`/saas/support-tickets/${id}/`, body).then((r) => r.data),
+  replySupportTicket: (id: number, body: { body: string; status?: string }) =>
+    api.post<PlatformSupportTicket>(`/saas/support-tickets/${id}/reply/`, body).then((r) => r.data),
+  deleteSupportTicket: (id: number) => api.delete(`/saas/support-tickets/${id}/`),
 };
 
 /** Download a CSV export (authenticated) as a file. */

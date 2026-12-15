@@ -1238,8 +1238,40 @@ export async function fetchWebhookDeliveryLogs() {
   return fetchAllPages<WebhookDeliveryLog>(endpoints.webhookLogs);
 }
 
-export async function sendContactSupport(payload: { subject: string; message: string }) {
-  const { data } = await api.post<{ detail: string }>("/accounts/contact-support/", payload);
+export type MySupportReply = {
+  id: number;
+  author_name: string;
+  is_admin_reply: boolean;
+  body: string;
+  created_at: string;
+};
+
+export type MySupportTicket = {
+  id: number;
+  subject: string;
+  message: string;
+  status: string;
+  priority: string;
+  company_name: string;
+  submitter_name: string;
+  submitter_email: string;
+  created_at: string;
+  updated_at: string;
+  replies: MySupportReply[];
+};
+
+export async function fetchMySupportTickets() {
+  const { data } = await api.get<{ results: MySupportTicket[] }>("/accounts/contact-support/");
+  return data.results;
+}
+
+export async function sendContactSupport(payload: { subject: string; message: string; priority?: string }) {
+  const { data } = await api.post<{ detail: string; ticket_id?: number }>("/accounts/contact-support/", payload);
+  return data;
+}
+
+export async function replyMySupportTicket(ticketId: number, body: string) {
+  const { data } = await api.post<MySupportReply>(`/accounts/contact-support/${ticketId}/reply/`, { body });
   return data;
 }
 

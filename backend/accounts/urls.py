@@ -30,4 +30,5 @@ urlpatterns = [
     path("password-reset/", views.PasswordResetRequestView.as_view(), name="password_reset_request"),
     path("password-reset/confirm/", views.PasswordResetConfirmView.as_view(), name="password_reset_confirm"),
     path("contact-support/", views.ContactSupportView.as_view(), name="contact_support"),
+    path("contact-support/<int:pk>/reply/", views.ContactSupportReplyView.as_view(), name="contact_support_reply"),
 ]

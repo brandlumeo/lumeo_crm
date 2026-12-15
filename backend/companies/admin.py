@@ -1,5 +1,17 @@
 from django.contrib import admin
-from .models import Company, PlatformSettings, Unit, PaymentMethod, InvoiceSettings
+from .models import Company, PlatformSettings, PlatformSupportTicket, PlatformSupportReply, Unit, PaymentMethod, InvoiceSettings
+
+@admin.register(PlatformSupportTicket)
+class PlatformSupportTicketAdmin(admin.ModelAdmin):
+    list_display = ("id", "subject", "company_name", "submitter_email", "status", "priority", "created_at")
+    list_filter = ("status", "priority", "created_at")
+    search_fields = ("subject", "message", "company_name", "submitter_email", "submitter_name")
+    ordering = ("-created_at",)
+
+@admin.register(PlatformSupportReply)
+class PlatformSupportReplyAdmin(admin.ModelAdmin):
+    list_display = ("id", "ticket", "author_email", "is_admin_reply", "created_at")
+    list_filter = ("is_admin_reply", "created_at")
 
 @admin.register(Company)
 class CompanyAdmin(admin.ModelAdmin):

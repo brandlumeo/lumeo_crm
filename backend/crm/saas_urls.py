@@ -21,4 +21,7 @@ urlpatterns = [
     path("lifecycle/run/", v.SaasLifecycleRunView.as_view(), name="saas-lifecycle-run"),
     path("lifecycle/events/", v.SaasLifecycleEventsView.as_view(), name="saas-lifecycle-events"),
     path("settings/", v.SaasSettingsView.as_view(), name="saas-settings"),
+    path("support-tickets/", v.SaasSupportTicketListView.as_view(), name="saas-support-tickets"),
+    path("support-tickets/<int:pk>/", v.SaasSupportTicketDetailView.as_view(), name="saas-support-ticket-detail"),
+    path("support-tickets/<int:pk>/reply/", v.SaasSupportTicketReplyView.as_view(), name="saas-support-ticket-reply"),
 ]

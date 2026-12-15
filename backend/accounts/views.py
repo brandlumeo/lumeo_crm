@@ -935,14 +935,56 @@ class PasswordResetConfirmView(APIView):
 
 class ContactSupportView(APIView):
     """
-    POST /api/v1/accounts/contact-support/
-    Sends a support email from a verified logged-in user to the platform support email.
+    GET  /api/v1/accounts/contact-support/ : list support tickets submitted by the user (or their company).
+    POST /api/v1/accounts/contact-support/ : creates a PlatformSupportTicket and alerts platform admins.
     """
     permission_classes = [IsAuthenticated]
 
+    def get(self, request):
+        from companies.models import PlatformSupportTicket
+        from django.db.models import Q
+
+        user = request.user
+        qs = PlatformSupportTicket.objects.prefetch_related("replies__author").filter(
+            Q(submitted_by=user) | (Q(company=user.company) if user.company_id else Q(pk__isnull=True))
+        ).order_by("-created_at")[:50]
+
+        results = []
+        for t in qs:
+            results.append({
+                "id": t.id,
+                "subject": t.subject,
+                "message": t.message,
+                "status": t.status,
+                "priority": t.priority,
+                "company_name": t.company_name,
+                "submitter_name": t.submitter_name,
+                "submitter_email": t.submitter_email,
+                "created_at": t.created_at,
+                "updated_at": t.updated_at,
+                "replies": [
+                    {
+                        "id": r.id,
+                        "author_name": r.author_name or "Support",
+                        "is_admin_reply": r.is_admin_reply,
+                        "body": r.body,
+                        "created_at": r.created_at,
+                    }
+                    for r in t.replies.all()
+                ],
+            })
+        return Response({"results": results})
+
     def post(self, request):
+        from companies.models import PlatformSettings, PlatformSupportTicket
+        from django.contrib.auth import get_user_model
+
         subject = request.data.get("subject", "").strip()
         message = request.data.get("message", "").strip()
+        priority = (request.data.get("priority") or PlatformSupportTicket.Priority.MEDIUM).strip().lower()
+        valid_priorities = {c[0] for c in PlatformSupportTicket.Priority.choices}
+        if priority not in valid_priorities:
+            priority = PlatformSupportTicket.Priority.MEDIUM
 
         if not subject or not message:
             return Response(
@@ -952,21 +994,39 @@ class ContactSupportView(APIView):
 
         user = request.user
         company_name = user.company.name if user.company else "No Company Assigned"
-        
-        full_subject = f"🛠️ Support Request: {subject} [from {user.username}]"
+        submitter_name = f"{user.first_name or ''} {user.last_name or ''}".strip() or user.username or user.email
+        submitter_email = (user.email or user.username or "").strip()
+
+        ticket = PlatformSupportTicket.objects.create(
+            company=user.company,
+            submitted_by=user,
+            company_name=company_name,
+            submitter_name=submitter_name,
+            submitter_email=submitter_email,
+            subject=subject[:255],
+            message=message,
+            priority=priority,
+        )
+
+        full_subject = f"Support Request #{ticket.id}: {subject} [{company_name}]"
         full_body = (
             f"New support request received from Lumeo CRM dashboard.\n\n"
             f"─── Client Details ───\n"
-            f"• Name: {user.first_name} {user.last_name}\n"
+            f"• Ticket ID: #{ticket.id}\n"
+            f"• Priority: {priority.title()}\n"
+            f"• Name: {submitter_name}\n"
             f"• Username/Email: {user.username} / {user.email}\n"
             f"• Company Workspace: {company_name}\n\n"
             f"─── Message ───\n"
             f"{message}\n"
         )
 
+        from notifications.models import Notification
         from notifications.tasks import send_notification_email
         from django.conf import settings
-        admin_email = getattr(settings, 'ADMIN_NOTIFICATION_EMAIL', 'support@crm.estgrp.in')
+
+        ps = PlatformSettings.get_settings()
+        admin_email = (ps.support_email or "").strip() or getattr(settings, 'ADMIN_NOTIFICATION_EMAIL', 'support@crm.estgrp.in')
 
         try:
             send_notification_email.delay(
@@ -977,7 +1037,80 @@ class ContactSupportView(APIView):
         except Exception as exc:
             logger.exception("Contact support email dispatch failed: %s", exc)
 
-        return Response({"detail": "Support message sent successfully."}, status=status.HTTP_200_OK)
+        try:
+            UserModel = get_user_model()
+            for admin_user in UserModel.objects.filter(is_superuser=True, is_active=True):
+                if admin_user.id == user.id:
+                    continue
+                Notification.objects.create(
+                    user=admin_user,
+                    notification_type=Notification.Type.GENERAL,
+                    title=f"Support Ticket #{ticket.id}: {company_name}",
+                    body=f"{submitter_name}: {subject}",
+                )
+        except Exception:
+            pass
+
+        return Response(
+            {"detail": "Support message sent successfully.", "ticket_id": ticket.id},
+            status=status.HTTP_200_OK
+        )
+
+
+class ContactSupportReplyView(APIView):
+    """POST /api/v1/accounts/contact-support/<id>/reply/ : lets the submitter or company add a follow-up."""
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, pk):
+        from companies.models import PlatformSettings, PlatformSupportReply, PlatformSupportTicket
+        from django.db.models import Q
+        from django.shortcuts import get_object_or_404
+
+        user = request.user
+        ticket = get_object_or_404(
+            PlatformSupportTicket.objects.filter(
+                Q(submitted_by=user) | (Q(company=user.company) if user.company_id else Q(pk__isnull=True))
+            ),
+            pk=pk,
+        )
+        body = (request.data.get("body") or "").strip()
+        if not body:
+            return Response({"detail": "Reply message is required."}, status=status.HTTP_400_BAD_REQUEST)
+
+        author_name = f"{user.first_name or ''} {user.last_name or ''}".strip() or user.username or user.email
+        reply = PlatformSupportReply.objects.create(
+            ticket=ticket,
+            author=user,
+            author_name=author_name,
+            author_email=user.email or "",
+            is_admin_reply=False,
+            body=body,
+        )
+        if ticket.status in (PlatformSupportTicket.Status.RESOLVED, PlatformSupportTicket.Status.CLOSED):
+            ticket.status = PlatformSupportTicket.Status.OPEN
+            ticket.resolved_at = None
+            ticket.save(update_fields=["status", "resolved_at", "updated_at"])
+
+        try:
+            from notifications.tasks import send_notification_email
+            from django.conf import settings
+            ps = PlatformSettings.get_settings()
+            admin_email = (ps.support_email or "").strip() or getattr(settings, 'ADMIN_NOTIFICATION_EMAIL', 'support@crm.estgrp.in')
+            send_notification_email.delay(
+                to_email=admin_email,
+                title=f"Reply on Support Ticket #{ticket.id}: {ticket.subject} [{ticket.company_name}]",
+                body=f"{author_name} ({user.email}) replied:\n\n{body}",
+            )
+        except Exception:
+            pass
+
+        return Response({
+            "id": reply.id,
+            "author_name": reply.author_name,
+            "is_admin_reply": reply.is_admin_reply,
+            "body": reply.body,
+            "created_at": reply.created_at,
+        }, status=status.HTTP_201_CREATED)
 
 class InviteUpdateView(APIView):
     permission_classes = [IsAuthenticated]

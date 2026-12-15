@@ -14,7 +14,7 @@ from rest_framework import permissions, serializers, views
 from rest_framework.response import Response
 
 from accounts.models import User
-from companies.models import Company, PlatformAuditLog, PlatformSettings
+from companies.models import Company, PlatformAuditLog, PlatformSettings, PlatformSupportReply, PlatformSupportTicket
 from subscriptions.models import PLAN_LIMIT_KEYS, PLAN_LIMITS, Plan, Subscription, get_plan_catalog
 
 from .saas_metrics import counts_as_on_plan, ensure_subscriptions, month_starts, pct_change, subscription_mrr, tenant_rows
@@ -179,6 +179,9 @@ class SaasStatsView(SaasBaseView):
                 "new_users_30d": new_u30,
                 "new_users_change": pct_change(new_u30, new_u_prev),
                 "paid_share": round(len(paying) * 100.0 / len(companies), 1) if companies else 0,
+                "open_support_tickets": PlatformSupportTicket.objects.filter(
+                    status__in=[PlatformSupportTicket.Status.OPEN, PlatformSupportTicket.Status.IN_PROGRESS]
+                ).count(),
                 "currency": "INR",
             },
             "series": series,
@@ -698,3 +701,249 @@ class SaasSettingsView(SaasBaseView):
         if changed:
             audit(request, "settings.update", "Updated platform settings: " + ", ".join(changed), changes=changed)
         return Response(serializer.data)
+
+
+# ── Platform support tickets (cross-company) ──────────────────────────────────
+
+def _support_ticket_row(t, include_replies=False):
+    company_obj = (
+        {"id": str(t.company_id), "name": t.company.name if t.company_id and t.company else t.company_name}
+        if (t.company_id or t.company_name)
+        else None
+    )
+    submitter_name = t.submitter_name or (user_name(t.submitted_by) if t.submitted_by else t.submitter_email)
+    submitter_email = t.submitter_email or (t.submitted_by.email if t.submitted_by else "")
+    data = {
+        "id": t.id,
+        "subject": t.subject,
+        "message": t.message,
+        "status": t.status,
+        "priority": t.priority,
+        "company": company_obj,
+        "submitted_by": {
+            "id": t.submitted_by_id,
+            "name": submitter_name or "Unknown",
+            "email": submitter_email,
+        },
+        "assigned_to": {
+            "id": t.assigned_to_id,
+            "name": user_name(t.assigned_to),
+            "email": t.assigned_to.email,
+        } if t.assigned_to_id and t.assigned_to else None,
+        "admin_notes": t.admin_notes,
+        "reply_count": getattr(t, "reply_count", None) if getattr(t, "reply_count", None) is not None else t.replies.count(),
+        "resolved_at": t.resolved_at,
+        "created_at": t.created_at,
+        "updated_at": t.updated_at,
+    }
+    if include_replies:
+        data["replies"] = [
+            {
+                "id": r.id,
+                "author_name": r.author_name or (user_name(r.author) if r.author else r.author_email) or "Support",
+                "author_email": r.author_email,
+                "is_admin_reply": r.is_admin_reply,
+                "body": r.body,
+                "created_at": r.created_at,
+            }
+            for r in t.replies.select_related("author").all()
+        ]
+    return data
+
+
+class SaasSupportTicketListView(SaasBaseView):
+    """GET /api/v1/saas/support-tickets/ : cross-company support tickets raised to platform admins."""
+
+    def get(self, request):
+        base_qs = PlatformSupportTicket.objects.select_related("company", "submitted_by", "assigned_to").annotate(
+            reply_count=Count("replies")
+        )
+        counts = {
+            "all": base_qs.count(),
+            "open": base_qs.filter(status=PlatformSupportTicket.Status.OPEN).count(),
+            "in_progress": base_qs.filter(status=PlatformSupportTicket.Status.IN_PROGRESS).count(),
+            "resolved": base_qs.filter(status=PlatformSupportTicket.Status.RESOLVED).count(),
+            "closed": base_qs.filter(status=PlatformSupportTicket.Status.CLOSED).count(),
+        }
+
+        qs = base_qs
+        search = (request.query_params.get("search") or "").strip()
+        if search:
+            qs = qs.filter(
+                Q(subject__icontains=search)
+                | Q(message__icontains=search)
+                | Q(company_name__icontains=search)
+                | Q(company__name__icontains=search)
+                | Q(submitter_name__icontains=search)
+                | Q(submitter_email__icontains=search)
+            )
+        status_param = (request.query_params.get("status") or "").strip()
+        if status_param:
+            qs = qs.filter(status=status_param)
+        priority_param = (request.query_params.get("priority") or "").strip()
+        if priority_param:
+            qs = qs.filter(priority=priority_param)
+        company_id = (request.query_params.get("company_id") or "").strip()
+        if company_id:
+            qs = qs.filter(company_id=company_id)
+
+        page = paginate(request, qs, default_size=25)
+        page["results"] = [_support_ticket_row(t, include_replies=False) for t in page["results"]]
+        page["counts"] = counts
+        return Response(page)
+
+
+class SaasSupportTicketDetailView(SaasBaseView):
+    def get(self, request, pk):
+        ticket = get_object_or_404(
+            PlatformSupportTicket.objects.select_related("company", "submitted_by", "assigned_to").prefetch_related("replies__author"),
+            pk=pk,
+        )
+        return Response(_support_ticket_row(ticket, include_replies=True))
+
+    def patch(self, request, pk):
+        ticket = get_object_or_404(
+            PlatformSupportTicket.objects.select_related("company", "submitted_by", "assigned_to"),
+            pk=pk,
+        )
+        valid_statuses = {c[0] for c in PlatformSupportTicket.Status.choices}
+        valid_priorities = {c[0] for c in PlatformSupportTicket.Priority.choices}
+        changed = []
+        old_status = ticket.status
+
+        if "status" in request.data:
+            new_status = str(request.data["status"]).strip()
+            if new_status not in valid_statuses:
+                return Response({"detail": f"Invalid status '{new_status}'."}, status=400)
+            if new_status != ticket.status:
+                ticket.status = new_status
+                changed.append(f"status={new_status}")
+                if new_status in (PlatformSupportTicket.Status.RESOLVED, PlatformSupportTicket.Status.CLOSED):
+                    ticket.resolved_at = timezone.now()
+                else:
+                    ticket.resolved_at = None
+
+        if "priority" in request.data:
+            new_priority = str(request.data["priority"]).strip()
+            if new_priority not in valid_priorities:
+                return Response({"detail": f"Invalid priority '{new_priority}'."}, status=400)
+            if new_priority != ticket.priority:
+                ticket.priority = new_priority
+                changed.append(f"priority={new_priority}")
+
+        if "admin_notes" in request.data:
+            ticket.admin_notes = str(request.data.get("admin_notes") or "")
+            changed.append("admin_notes")
+
+        if "assigned_to_id" in request.data:
+            aid = request.data.get("assigned_to_id")
+            if aid in (None, ""):
+                ticket.assigned_to = None
+            else:
+                ticket.assigned_to = get_object_or_404(User, pk=aid, is_superuser=True)
+            changed.append(f"assigned_to={aid or 'none'}")
+
+        ticket.save()
+        if changed:
+            audit(
+                request,
+                "support.update",
+                f"Updated support ticket #{ticket.id} ({ticket.subject}): {', '.join(changed)}",
+                company=ticket.company,
+                ticket_id=ticket.id,
+            )
+
+        if ticket.status != old_status and ticket.submitted_by_id:
+            try:
+                from notifications.models import Notification
+                Notification.objects.create(
+                    user=ticket.submitted_by,
+                    notification_type=Notification.Type.GENERAL,
+                    title=f"Support Ticket #{ticket.id} updated",
+                    body=f"Your support request '{ticket.subject}' is now {ticket.status.replace('_', ' ').title()}.",
+                )
+            except Exception:
+                pass
+
+        return Response(_support_ticket_row(ticket, include_replies=True))
+
+    def delete(self, request, pk):
+        ticket = get_object_or_404(PlatformSupportTicket, pk=pk)
+        tid, subj, comp = ticket.id, ticket.subject, ticket.company
+        ticket.delete()
+        audit(request, "support.delete", f"Deleted support ticket #{tid} ({subj})", company=comp, ticket_id=tid)
+        return Response(status=204)
+
+
+class SaasSupportTicketReplyView(SaasBaseView):
+    """POST /api/v1/saas/support-tickets/<id>/reply/ : platform admin posts a reply & notifies submitter."""
+
+    def post(self, request, pk):
+        ticket = get_object_or_404(
+            PlatformSupportTicket.objects.select_related("company", "submitted_by", "assigned_to"),
+            pk=pk,
+        )
+        body = (request.data.get("body") or "").strip()
+        if not body:
+            return Response({"detail": "Reply body is required."}, status=400)
+
+        reply = PlatformSupportReply.objects.create(
+            ticket=ticket,
+            author=request.user,
+            author_name=user_name(request.user),
+            author_email=request.user.email or "",
+            is_admin_reply=True,
+            body=body,
+        )
+
+        new_status = (request.data.get("status") or "").strip()
+        valid_statuses = {c[0] for c in PlatformSupportTicket.Status.choices}
+        if new_status and new_status in valid_statuses:
+            ticket.status = new_status
+            if new_status in (PlatformSupportTicket.Status.RESOLVED, PlatformSupportTicket.Status.CLOSED):
+                ticket.resolved_at = timezone.now()
+            else:
+                ticket.resolved_at = None
+        elif ticket.status == PlatformSupportTicket.Status.OPEN:
+            ticket.status = PlatformSupportTicket.Status.IN_PROGRESS
+        ticket.save()
+
+        audit(
+            request,
+            "support.reply",
+            f"Replied to support ticket #{ticket.id} ({ticket.subject})",
+            company=ticket.company,
+            ticket_id=ticket.id,
+        )
+
+        if ticket.submitted_by_id:
+            try:
+                from notifications.models import Notification
+                Notification.objects.create(
+                    user=ticket.submitted_by,
+                    notification_type=Notification.Type.GENERAL,
+                    title=f"Reply from Lumeo Support (#{ticket.id})",
+                    body=body[:240],
+                )
+            except Exception:
+                pass
+
+        recipient_email = (ticket.submitter_email or (ticket.submitted_by.email if ticket.submitted_by else "")).strip()
+        if recipient_email:
+            try:
+                from notifications.tasks import send_notification_email
+                send_notification_email.delay(
+                    to_email=recipient_email,
+                    title=f"Re: [Support #{ticket.id}] {ticket.subject}",
+                    body=(
+                        f"Hello {ticket.submitter_name or 'there'},\n\n"
+                        f"Lumeo Support replied to your request (#{ticket.id} - {ticket.subject}):\n\n"
+                        f"{body}\n\n"
+                        f"Current status: {ticket.status.replace('_', ' ').title()}\n"
+                        f"You can view the full thread anytime in the CRM under Contact Support -> My Requests."
+                    ),
+                )
+            except Exception:
+                pass
+
+        return Response(_support_ticket_row(ticket, include_replies=True), status=201)

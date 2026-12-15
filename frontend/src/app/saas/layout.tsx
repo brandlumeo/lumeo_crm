@@ -5,7 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
 import {
-  LayoutDashboard, Building2, Users, Settings, ArrowLeft, Wallet, Menu, X, Search, ScrollText, Command, Loader2, CornerDownLeft,
+  LayoutDashboard, Building2, Users, Settings, ArrowLeft, Wallet, Menu, X, Search, ScrollText, Command, Loader2, CornerDownLeft, LifeBuoy,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useCurrentUser } from "@/lib/queries";
@@ -19,6 +19,7 @@ const NAV = [
     items: [
       { label: "Tenants", href: "/saas/companies", icon: Building2 },
       { label: "Users", href: "/saas/users", icon: Users },
+      { label: "Support tickets", href: "/saas/tickets", icon: LifeBuoy },
     ],
   },
   { group: "Revenue", items: [{ label: "Billing & plans", href: "/saas/billing", icon: Wallet }] },

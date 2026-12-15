@@ -728,3 +728,67 @@ class TrashedItem(models.Model):
 
     def __str__(self):
         return f"{self.object_repr} ({self.model_label})"
+
+
+class PlatformSupportTicket(models.Model):
+    """Support tickets raised by any tenant workspace/user to the SaaS platform operators."""
+
+    class Status(models.TextChoices):
+        OPEN = "open", "Open"
+        IN_PROGRESS = "in_progress", "In Progress"
+        RESOLVED = "resolved", "Resolved"
+        CLOSED = "closed", "Closed"
+
+    class Priority(models.TextChoices):
+        LOW = "low", "Low"
+        MEDIUM = "medium", "Medium"
+        HIGH = "high", "High"
+        URGENT = "urgent", "Urgent"
+
+    company = models.ForeignKey(
+        Company, on_delete=models.SET_NULL, null=True, blank=True, related_name="support_tickets"
+    )
+    submitted_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="submitted_support_tickets"
+    )
+    company_name = models.CharField(max_length=255, blank=True, default="")
+    submitter_name = models.CharField(max_length=255, blank=True, default="")
+    submitter_email = models.CharField(max_length=255, blank=True, default="")
+
+    subject = models.CharField(max_length=255)
+    message = models.TextField()
+    status = models.CharField(max_length=20, choices=Status.choices, default=Status.OPEN, db_index=True)
+    priority = models.CharField(max_length=20, choices=Priority.choices, default=Priority.MEDIUM, db_index=True)
+    assigned_to = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="+"
+    )
+    admin_notes = models.TextField(blank=True, default="")
+    resolved_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ("-created_at",)
+
+    def __str__(self):
+        return f"#{self.id} [{self.company_name or 'No Company'}] {self.subject}"
+
+
+class PlatformSupportReply(models.Model):
+    """Conversation thread replies on a PlatformSupportTicket."""
+
+    ticket = models.ForeignKey(PlatformSupportTicket, on_delete=models.CASCADE, related_name="replies")
+    author = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="+"
+    )
+    author_name = models.CharField(max_length=255, blank=True, default="")
+    author_email = models.CharField(max_length=255, blank=True, default="")
+    is_admin_reply = models.BooleanField(default=False)
+    body = models.TextField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("created_at",)
+
+    def __str__(self):
+        return f"Reply on #{self.ticket_id} by {self.author_email or self.author_name}"

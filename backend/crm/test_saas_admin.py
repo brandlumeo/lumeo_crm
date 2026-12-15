@@ -152,3 +152,43 @@ def test_owner_preferred_and_expired_plans_not_counted(platform):
     assert next(p for p in stats["plan_mix"] if p["plan"] == "pro")["tenants"] == 0
     assert stats["kpis"]["mrr"] == 0
     assert tenant_rows([acme])[0]["subscription_expired"] is True
+
+
+def test_cross_company_support_tickets(platform):
+    owner_client = APIClient()
+    owner_client.force_authenticate(user=platform["owner"])
+    admin_client = platform["admin"]
+
+    create_res = owner_client.post(
+        "/api/v1/accounts/contact-support/",
+        {"subject": "Bug Report & Technical Issue", "message": "Invoice export issue", "priority": "high"},
+        format="json",
+    )
+    assert create_res.status_code == 200
+    tid = create_res.data["ticket_id"]
+
+    # Regular tenant cannot view SaaS admin support inbox
+    assert owner_client.get("/api/v1/saas/support-tickets/").status_code == 403
+
+    # Superuser sees ticket raised by Acme Retail across companies
+    list_res = admin_client.get("/api/v1/saas/support-tickets/")
+    assert list_res.status_code == 200
+    assert list_res.data["counts"]["open"] == 1
+    assert list_res.data["results"][0]["company"]["name"] == "Acme Retail"
+    assert list_res.data["results"][0]["priority"] == "high"
+
+    # Superuser replies and marks resolved
+    reply_res = admin_client.post(
+        f"/api/v1/saas/support-tickets/{tid}/reply/",
+        {"body": "Fixed in latest release!", "status": "resolved"},
+        format="json",
+    )
+    assert reply_res.status_code == 201
+    assert reply_res.data["status"] == "resolved"
+    assert len(reply_res.data["replies"]) == 1
+
+    # Tenant sees admin reply in their own history
+    my_res = owner_client.get("/api/v1/accounts/contact-support/")
+    assert my_res.status_code == 200
+    assert my_res.data["results"][0]["status"] == "resolved"
+    assert my_res.data["results"][0]["replies"][0]["is_admin_reply"] is True
