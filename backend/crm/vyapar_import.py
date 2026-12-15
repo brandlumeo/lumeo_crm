@@ -48,6 +48,10 @@ def _norm_party_key(name: str) -> str:
     return cleaned
 
 
+def _compact_party_key(name: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "", (name or "").lower())
+
+
 def _norm_phone_tail(phone: str) -> str:
     digits = re.sub(r"\D+", "", phone or "")
     if len(digits) >= 10:
@@ -535,6 +539,7 @@ def _plan_vyapar_import(company, parsed: dict, *, include_salaries: bool = True,
 
     existing_customers = list(Customer.objects.filter(company=company))
     cust_by_name = {_norm_party_key(c.name): c for c in existing_customers if c.name}
+    cust_by_compact = {_compact_party_key(c.name): c for c in existing_customers if _compact_party_key(c.name)}
     cust_by_phone = {_norm_phone_tail(c.phone): c for c in existing_customers if _norm_phone_tail(c.phone)}
 
     existing_invoices = list(Invoice.objects.select_related("customer").filter(company=company))
@@ -549,16 +554,20 @@ def _plan_vyapar_import(company, parsed: dict, *, include_salaries: bool = True,
     exp_ref_sigs: dict[str, set[tuple]] = defaultdict(set)
     for ex in existing_expenses:
         amt_2 = ex.amount.quantize(TWO_DP)
+        t_norm = _norm_ws(ex.title).lower()
         if ex.external_ref:
             ref_k = ex.external_ref.strip().lower()
             exp_refs.add(ref_k)
-            exp_ref_sigs[ref_k].add((ex.expense_date, amt_2))
-        exp_exact_keys.add((ex.expense_date, amt_2, _norm_ws(ex.title).lower()))
+            exp_ref_sigs[ref_k].add((ex.expense_date, amt_2, t_norm))
+        exp_exact_keys.add((ex.expense_date, amt_2, t_norm))
 
     def _find_existing_customer(name: str, phone: str):
         nkey = _norm_party_key(name)
         if nkey and nkey in cust_by_name:
             return cust_by_name[nkey]
+        ckey = _compact_party_key(name)
+        if ckey and ckey in cust_by_compact:
+            return cust_by_compact[ckey]
         pkey = _norm_phone_tail(phone)
         if pkey and pkey in cust_by_phone:
             return cust_by_phone[pkey]
@@ -566,14 +575,16 @@ def _plan_vyapar_import(company, parsed: dict, *, include_salaries: bool = True,
 
     def _find_fuzzy_invoice(party_name: str, phone: str, total: Decimal, tx_date: date | None):
         nkey = _norm_party_key(party_name)
+        ckey = _compact_party_key(party_name)
         pkey = _norm_phone_tail(phone)
         t2 = total.quantize(TWO_DP)
         for inv in existing_invoices:
             if inv.total.quantize(TWO_DP) != t2:
                 continue
             cname = _norm_party_key(inv.customer.name) if inv.customer else ""
+            ccomp = _compact_party_key(inv.customer.name) if inv.customer else ""
             cphone = _norm_phone_tail(inv.customer.phone) if inv.customer else ""
-            same_party = (nkey and cname == nkey) or (pkey and cphone == pkey)
+            same_party = (nkey and cname == nkey) or (ckey and ccomp == ckey) or (pkey and cphone == pkey)
             if not same_party:
                 continue
             if tx_date and inv.issue_date and abs((inv.issue_date - tx_date).days) <= 14:
@@ -582,12 +593,15 @@ def _plan_vyapar_import(company, parsed: dict, *, include_salaries: bool = True,
 
     def _find_fuzzy_quote(party_name: str, total: Decimal):
         nkey = _norm_party_key(party_name)
+        ckey = _compact_party_key(party_name)
         t2 = total.quantize(TWO_DP)
         for q in existing_quotes:
             if q.total.quantize(TWO_DP) != t2:
                 continue
-            cname = _norm_party_key(q.customer.name if q.customer else q.client_name)
-            if nkey and cname == nkey:
+            raw_cname = q.customer.name if q.customer else q.client_name
+            cname = _norm_party_key(raw_cname)
+            ccomp = _compact_party_key(raw_cname)
+            if (nkey and cname == nkey) or (ckey and ccomp == ckey):
                 return q
         return None
 
@@ -785,7 +799,12 @@ def _plan_vyapar_import(company, parsed: dict, *, include_salaries: bool = True,
             cand_ci = candidate_ref.lower()
             if cand_ci not in exp_refs:
                 break
-            if (dt, amt_2dp) in exp_ref_sigs.get(cand_ci, set()):
+            sigs = exp_ref_sigs.get(cand_ci, set())
+            if any(
+                (dt == db_dt and amt_2dp == db_amt)
+                or (dt == db_dt and title_norm == db_title and abs(amt_2dp - db_amt) < Decimal("1.00"))
+                for (db_dt, db_amt, db_title) in sigs
+            ):
                 dup_found = True
                 break
             occ += 1
@@ -804,7 +823,7 @@ def _plan_vyapar_import(company, parsed: dict, *, include_salaries: bool = True,
             })
             continue
         exp_refs.add(ext_ref_ci)
-        exp_ref_sigs[ext_ref_ci].add((dt, amt_2dp))
+        exp_ref_sigs[ext_ref_ci].add((dt, amt_2dp, title_norm))
 
         matched_user = _match_user(user_map, exp["payment_type"])
         exp_type, pay_method, st = _classify_payment_type(exp["payment_type"], matched_user)
@@ -957,13 +976,19 @@ def execute_vyapar_import(company, files, *, actor_user, include_salaries: bool 
         # Cache existing customers cleanly
         existing = list(Customer.objects.filter(company=company))
         cust_by_name = {_norm_party_key(c.name): c for c in existing if c.name}
+        cust_by_compact = {_compact_party_key(c.name): c for c in existing if _compact_party_key(c.name)}
         cust_by_phone = {_norm_phone_tail(c.phone): c for c in existing if _norm_phone_tail(c.phone)}
 
         def _get_or_create_customer(name: str, phone: str = "", gstin: str = "", email: str = "", address: str = "") -> Customer:
             nonlocal created_customers
             nkey = _norm_party_key(name)
+            ckey = _compact_party_key(name)
             pkey = _norm_phone_tail(phone)
-            cust = cust_by_name.get(nkey) or (cust_by_phone.get(pkey) if pkey else None)
+            cust = (
+                cust_by_name.get(nkey)
+                or (cust_by_compact.get(ckey) if ckey else None)
+                or (cust_by_phone.get(pkey) if pkey else None)
+            )
             if cust:
                 dirty = False
                 if phone and not cust.phone:
@@ -996,6 +1021,8 @@ def execute_vyapar_import(company, files, *, actor_user, include_salaries: bool 
             created_customers += 1
             if nkey:
                 cust_by_name[nkey] = cust
+            if ckey:
+                cust_by_compact[ckey] = cust
             if pkey:
                 cust_by_phone[pkey] = cust
             return cust

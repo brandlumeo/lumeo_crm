@@ -212,4 +212,27 @@ def test_standalone_expense_report_and_cross_file_dedup(db):
     assert claude.title == "PAID FOR AI CLAUDE SUBSCRIPTION"
     assert claude.amount == Decimal("1964.33")
 
+    # Third batch: uploading CustomReport where AI CLAUDE is rounded (1964.00 vs 1964.33)
+    # must NOT duplicate EX-BL-2026-04-15, and compact customer name matches existing CRM customer
+    Customer.objects.create(company=bl, name="BESTFLOWERS")
+    wb_round = openpyxl.Workbook()
+    cws = wb_round.active
+    cws.title = "Custom Report"
+    cws.append(["Date", "Reference No", "Party Name", "Category Name", "Type", "Total", "Payment Type", "Paid", "Received", "Balance", "Due Date", "Status", "Description"])
+    cws.append(["26/04/2026", "EX-BL-2026-04-15", "", "MARKETING EXPENCE", "Expense", 1964, "AFTHAB", 1964, "", 0, "", "Paid", ""])
+    cws.append(["09/02/2026", "ED/CL/INV/0000199", "Best Flowers", "", "Sale", 5000, "Cash", "", 5000, 0, "", "Paid", ""])
+    iws = wb_round.create_sheet("Item Details")
+    iws.append(["Date", "Invoice No./Txn No.", "Party Name", "Item Name", "Item Code", "Category", "Description", "Challan/Order No.", "Quantity", "Unit", "UnitPrice", "Tax Percent", "Tax", "Transaction Type", "Amount"])
+    iws.append(["26/04/2026", "EX-BL-2026-04-15", "", "PAID FOR AI CLAUDE SUBSCRIPTION", "", "", "", "", 1, "", 1964, 0, 0, "Expense", 1964])
+    iws.append(["09/02/2026", "ED/CL/INV/0000199", "Best Flowers", "Logo Package", "", "", "", "", 1, "", 5000, 0, 0, "Sale", 5000])
+    rbuf = io.BytesIO()
+    wb_round.save(rbuf)
+    rfile = SimpleUploadedFile("RoundAndCompact.xlsx", rbuf.getvalue(), content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+
+    res3 = sa.post(f"/api/v1/saas/tenants/{bl.id}/data-import/", {"mode": "commit", "files": [rfile]})
+    assert res3.status_code == 201, res3.data
+    assert res3.data["imported"]["expenses"] == 0  # rounded 1964.00 skipped against 1964.33
+    assert res3.data["imported"]["invoices"] == 1
+    assert res3.data["imported"]["customers"] == 0  # reused existing BESTFLOWERS
+
 
