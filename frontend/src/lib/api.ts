@@ -1738,8 +1738,26 @@ export async function deleteInvoice(id: number) {
   await api.delete(`${endpoints.invoices}${id}/`);
 }
 
-export async function addInvoicePayment(id: number, payload: { amount: number, payment_method: string, transaction_id?: string, notes?: string }) {
+export type InvoicePaymentPayload = {
+  amount: number;
+  payment_method: string;
+  payment_date?: string;
+  transaction_id?: string;
+  notes?: string;
+};
+
+export async function addInvoicePayment(id: number, payload: InvoicePaymentPayload) {
   const { data } = await api.post(`${endpoints.invoices}${id}/add_payment/`, payload);
+  return data;
+}
+
+export async function updateInvoicePayment(invoiceId: number, paymentId: number, payload: Partial<InvoicePaymentPayload>) {
+  const { data } = await api.patch(`${endpoints.invoices}${invoiceId}/payments/${paymentId}/`, payload);
+  return data;
+}
+
+export async function deleteInvoicePayment(invoiceId: number, paymentId: number) {
+  const { data } = await api.delete(`${endpoints.invoices}${invoiceId}/payments/${paymentId}/`);
   return data;
 }
 

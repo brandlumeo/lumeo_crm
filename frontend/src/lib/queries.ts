@@ -152,6 +152,9 @@ import {
   updateInvoice,
   deleteInvoice,
   addInvoicePayment,
+  updateInvoicePayment,
+  deleteInvoicePayment,
+  type InvoicePaymentPayload,
   resetCustomerPassword,
   updateCompany,
   api,
@@ -1488,9 +1491,34 @@ export function useDeleteInvoice() {
 export function useAddInvoicePayment() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, payload }: { id: number, payload: { amount: number, payment_method: string, transaction_id?: string, notes?: string } }) => addInvoicePayment(id, payload),
-    onSuccess: () => {
+    mutationFn: ({ id, payload }: { id: number; payload: InvoicePaymentPayload }) => addInvoicePayment(id, payload),
+    onSuccess: (_data, vars) => {
       queryClient.invalidateQueries({ queryKey: ["invoices"] });
+      queryClient.invalidateQueries({ queryKey: ["invoice", vars.id] });
+    },
+  });
+}
+
+export function useUpdateInvoicePayment() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ invoiceId, paymentId, payload }: { invoiceId: number; paymentId: number; payload: Partial<InvoicePaymentPayload> }) =>
+      updateInvoicePayment(invoiceId, paymentId, payload),
+    onSuccess: (_data, vars) => {
+      queryClient.invalidateQueries({ queryKey: ["invoices"] });
+      queryClient.invalidateQueries({ queryKey: ["invoice", vars.invoiceId] });
+    },
+  });
+}
+
+export function useDeleteInvoicePayment() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ invoiceId, paymentId }: { invoiceId: number; paymentId: number }) =>
+      deleteInvoicePayment(invoiceId, paymentId),
+    onSuccess: (_data, vars) => {
+      queryClient.invalidateQueries({ queryKey: ["invoices"] });
+      queryClient.invalidateQueries({ queryKey: ["invoice", vars.invoiceId] });
     },
   });
 }

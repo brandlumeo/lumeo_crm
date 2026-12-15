@@ -1819,42 +1819,126 @@ class InvoiceViewSet(CompanyScopedModelViewSet):
         invoice = self.get_object()
         return generate_pdf_response(invoice, doc_type="Invoice")
 
+    @staticmethod
+    def _parse_payment_amount(raw_amount):
+        if raw_amount in (None, ""):
+            return None, "amount must be greater than 0"
+        try:
+            amt = Decimal(str(raw_amount))
+        except (InvalidOperation, TypeError, ValueError):
+            return None, "amount must be a valid number"
+        if amt <= 0:
+            return None, "amount must be greater than 0"
+        return amt, None
+
+    @staticmethod
+    def _reconcile_invoice_payment_status(invoice):
+        if invoice.status == Invoice.Status.VOID:
+            return
+        paid = sum((p.amount for p in invoice.payments.all()), Decimal("0"))
+        due = (invoice.total or Decimal("0")) - paid
+        if due <= 0 and (invoice.total or Decimal("0")) > 0:
+            invoice.status = Invoice.Status.PAID
+        elif due <= 0 and paid > 0:
+            invoice.status = Invoice.Status.PAID
+        elif paid > 0:
+            invoice.status = Invoice.Status.PARTIALLY_PAID
+        elif invoice.status in (Invoice.Status.PAID, Invoice.Status.PARTIALLY_PAID):
+            if invoice.due_date and invoice.due_date < dj_timezone.localdate():
+                invoice.status = Invoice.Status.OVERDUE
+            else:
+                invoice.status = Invoice.Status.SENT
+        invoice.save(update_fields=["status", "updated_at"])
+
     @action(detail=True, methods=['post'])
     def add_payment(self, request, pk=None):
         invoice = self.get_object()
-        amount = request.data.get('amount')
-        payment_method = request.data.get('payment_method')
+        amount, amt_err = self._parse_payment_amount(request.data.get('amount'))
+        payment_method = (request.data.get('payment_method') or '').strip()
         transaction_id = request.data.get('transaction_id', '')
         notes = request.data.get('notes', '')
-        
-        if not amount or not payment_method:
-            return Response({"error": "amount and payment_method are required"}, status=400)
-            
+        raw_date = request.data.get('payment_date')
+
+        if amt_err or not payment_method:
+            return Response({"error": amt_err or "amount and payment_method are required"}, status=400)
+
+        payment_date = dj_timezone.localdate()
+        if raw_date not in (None, ""):
+            parsed_date = parse_date(str(raw_date).strip())
+            if not parsed_date:
+                return Response({"error": "Invalid payment_date. Use YYYY-MM-DD."}, status=400)
+            payment_date = parsed_date
+
         if payment_method == "Check":
             payment_method = "Cheque"
-            
+
         import uuid
         receipt_number = f"REC-{uuid.uuid4().hex[:6].upper()}"
-        
+
         from .models import InvoicePayment
-        payment = InvoicePayment.objects.create(
+        InvoicePayment.objects.create(
             invoice=invoice,
             amount=amount,
-            payment_method=payment_method,
-            transaction_id=transaction_id,
+            payment_date=payment_date,
+            payment_method=payment_method[:50],
+            transaction_id=transaction_id or "",
             receipt_number=receipt_number,
-            notes=notes
+            notes=notes or "",
         )
-        
-        if invoice.amount_due <= 0:
-            invoice.status = Invoice.Status.PAID
-        elif invoice.amount_paid > 0:
-            invoice.status = Invoice.Status.PARTIALLY_PAID
-            
-        invoice.save()
-        
-        from .serializers import InvoiceSerializer
-        return Response(InvoiceSerializer(invoice).data)
+
+        invoice.refresh_from_db()
+        self._reconcile_invoice_payment_status(invoice)
+        return Response(InvoiceSerializer(invoice, context={"request": request}).data)
+
+    @action(detail=True, methods=['patch', 'put', 'delete'], url_path=r'payments/(?P<payment_id>\d+)')
+    def manage_payment(self, request, pk=None, payment_id=None):
+        invoice = self.get_object()
+        from .models import InvoicePayment
+        payment = get_object_or_404(InvoicePayment, id=payment_id, invoice=invoice)
+
+        if request.method == "DELETE":
+            payment.delete()
+            invoice.refresh_from_db()
+            self._reconcile_invoice_payment_status(invoice)
+            return Response(InvoiceSerializer(invoice, context={"request": request}).data)
+
+        update_fields = []
+        if "amount" in request.data:
+            amt, amt_err = self._parse_payment_amount(request.data.get("amount"))
+            if amt_err:
+                return Response({"error": amt_err}, status=400)
+            payment.amount = amt
+            update_fields.append("amount")
+
+        if "payment_date" in request.data:
+            raw_date = request.data.get("payment_date")
+            parsed_date = parse_date(str(raw_date or "").strip())
+            if not parsed_date:
+                return Response({"error": "Invalid payment_date. Use YYYY-MM-DD."}, status=400)
+            payment.payment_date = parsed_date
+            update_fields.append("payment_date")
+
+        if "payment_method" in request.data:
+            pm = str(request.data.get("payment_method") or "").strip()
+            if not pm:
+                return Response({"error": "payment_method cannot be blank"}, status=400)
+            payment.payment_method = ("Cheque" if pm == "Check" else pm)[:50]
+            update_fields.append("payment_method")
+
+        if "transaction_id" in request.data:
+            payment.transaction_id = str(request.data.get("transaction_id") or "")
+            update_fields.append("transaction_id")
+
+        if "notes" in request.data:
+            payment.notes = str(request.data.get("notes") or "")
+            update_fields.append("notes")
+
+        if update_fields:
+            payment.save(update_fields=update_fields)
+            invoice.refresh_from_db()
+            self._reconcile_invoice_payment_status(invoice)
+
+        return Response(InvoiceSerializer(invoice, context={"request": request}).data)
 
     @action(detail=True, methods=['get'])
     def receipt_pdf(self, request, pk=None):
