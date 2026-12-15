@@ -96,14 +96,14 @@ def test_vyapar_preview_commit_and_deduplication(db):
 
     non_super = APIClient()
     non_super.force_authenticate(user=afthab)
-    assert non_super.post(f"/api/v1/saas/tenants/{bl.id}/vyapar-import/", {"files": [_build_sale_workbook()]}).status_code == 403
+    assert non_super.post(f"/api/v1/saas/tenants/{bl.id}/data-import/", {"files": [_build_sale_workbook()]}).status_code == 403
 
     sa = APIClient()
     sa.force_authenticate(user=root)
 
     # Preview with both files combined
     prev = sa.post(
-        f"/api/v1/saas/tenants/{bl.id}/vyapar-import/",
+        f"/api/v1/saas/tenants/{bl.id}/data-import/",
         {"mode": "preview", "files": [_build_sale_workbook(), _build_custom_workbook()]},
     )
     assert prev.status_code == 200, prev.data
@@ -114,7 +114,7 @@ def test_vyapar_preview_commit_and_deduplication(db):
 
     # Commit
     commit = sa.post(
-        f"/api/v1/saas/tenants/{bl.id}/vyapar-import/",
+        f"/api/v1/saas/tenants/{bl.id}/data-import/",
         {"mode": "commit", "files": [_build_sale_workbook(), _build_custom_workbook()]},
     )
     assert commit.status_code == 201, commit.data
@@ -142,7 +142,7 @@ def test_vyapar_preview_commit_and_deduplication(db):
 
     # Re-uploading same files adds ZERO duplicates
     reupload = sa.post(
-        f"/api/v1/saas/tenants/{bl.id}/vyapar-import/",
+        f"/api/v1/saas/tenants/{bl.id}/data-import/",
         {"mode": "commit", "files": [_build_sale_workbook(), _build_custom_workbook()]},
     )
     assert reupload.status_code == 201

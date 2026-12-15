@@ -588,7 +588,7 @@ def _plan_vyapar_import(company, parsed: dict, *, include_salaries: bool = True,
         lines = list(inv["items"])
         if not lines:
             lines = [{
-                "item_name": inv["description"] or "Imported Vyapar Sale",
+                "item_name": inv["description"] or "Imported Sale",
                 "description": "",
                 "quantity": 1,
                 "unit": "",
@@ -604,11 +604,11 @@ def _plan_vyapar_import(company, parsed: dict, *, include_salaries: bool = True,
             anomalies.append({
                 "kind": "Invoice Total Adjustment",
                 "ref": inv["ref_no"],
-                "detail": f"Item lines sum to ₹{items_sum}, Vyapar Sale total is ₹{inv['total']}. Added adjustment line of ₹{diff} to preserve exact balance.",
+                "detail": f"Item lines sum to ₹{items_sum}, source sale total is ₹{inv['total']}. Added adjustment line of ₹{diff} to preserve exact balance.",
             })
             lines.append({
                 "item_name": "Discount / Rounding Adjustment" if diff < 0 else "Additional Charges / Adjustment",
-                "description": "Auto-adjusted to match Vyapar invoice total",
+                "description": "Auto-adjusted to match source invoice total",
                 "quantity": 1,
                 "unit": "",
                 "unit_price": diff,
@@ -663,7 +663,7 @@ def _plan_vyapar_import(company, parsed: dict, *, include_salaries: bool = True,
         if abs(diff) >= Decimal("0.01"):
             lines.append({
                 "item_name": "Package Discount / Adjustment" if diff < 0 else "Adjustment",
-                "description": "Auto-adjusted to match Vyapar estimate total",
+                "description": "Auto-adjusted to match source quotation total",
                 "quantity": 1,
                 "unit": "",
                 "unit_price": diff,
@@ -997,8 +997,8 @@ def execute_vyapar_import(company, files, *, actor_user, include_salaries: bool 
                     amount=min(recv, invoice.total) if invoice.total > 0 else recv,
                     payment_date=issue_dt,
                     payment_method=pay_method_label[:50],
-                    receipt_number=f"VYP-{uuid.uuid4().hex[:10].upper()}",
-                    notes="Imported from Vyapar",
+                    receipt_number=f"IMP-{uuid.uuid4().hex[:10].upper()}",
+                    notes="Imported from Excel",
                 )
 
             Invoice.objects.filter(pk=invoice.pk).update(
@@ -1013,7 +1013,7 @@ def execute_vyapar_import(company, files, *, actor_user, include_salaries: bool 
                 ex_data["category_raw"]
                 or (f"Paid by {ex_data['payment_type']}" if ex_data["payment_type"] else "")
             )[:255]
-            notes_parts = [f"Vyapar Ref: {ex_data['external_ref']}"]
+            notes_parts = [f"Import Ref: {ex_data['external_ref']}"]
             if ex_data["payment_type"]:
                 notes_parts.append(f"Account/Spender: {ex_data['payment_type']}")
             if ex_data["item_description"]:

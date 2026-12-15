@@ -232,7 +232,7 @@ export type SaasWorkspaceTicketPage = Page<WorkspaceTicket> & {
   counts: { all: number; open: number; in_progress: number; waiting: number; resolved: number; closed: number; unlinked: number };
 };
 
-export type VyaparPreviewResult = {
+export type DataImportPreviewResult = {
   company: { id: string; name: string };
   files_read: string[];
   summary: {
@@ -265,7 +265,7 @@ export type VyaparPreviewResult = {
   sample_expenses: { ref: string; date: string; title: string; category: string; spender: string; amount: string }[];
 };
 
-export type VyaparCommitResult = {
+export type DataImportCommitResult = {
   company: { id: string; name: string };
   imported: {
     customers: number;
@@ -312,8 +312,8 @@ export const saasApi = {
     api.patch<WorkspaceTicket>(`/saas/workspace-tickets/${id}/`, body).then((r) => r.data),
   replyWorkspaceTicket: (id: number, body: { body: string; status?: string; is_internal?: boolean }) =>
     api.post<WorkspaceTicket>(`/saas/workspace-tickets/${id}/reply/`, body).then((r) => r.data),
-  vyaparImport: (tenantId: string, formData: FormData) =>
-    api.post<VyaparPreviewResult | VyaparCommitResult>(`/saas/tenants/${tenantId}/vyapar-import/`, formData, {
+  dataImport: (tenantId: string, formData: FormData) =>
+    api.post<DataImportPreviewResult | DataImportCommitResult>(`/saas/tenants/${tenantId}/data-import/`, formData, {
       headers: { "Content-Type": "multipart/form-data" },
     }).then((r) => r.data),
 };

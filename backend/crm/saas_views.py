@@ -1098,10 +1098,10 @@ class SaasWorkspaceTicketReplyView(SaasBaseView):
         return Response(_workspace_ticket_row(ticket, include_comments=True), status=201)
 
 
-# ── Vyapar Migration Importer ─────────────────────────────────────────────────
+# ── Financial Data Importer ───────────────────────────────────────────────────
 
-class SaasTenantVyaparImportView(SaasBaseView):
-    """POST /api/v1/saas/tenants/<uuid:pk>/vyapar-import/ (mode='preview'|'commit')."""
+class SaasTenantDataImportView(SaasBaseView):
+    """POST /api/v1/saas/tenants/<uuid:pk>/data-import/ (mode='preview'|'commit')."""
 
     parser_classes = [MultiPartParser, FormParser]
 
@@ -1111,7 +1111,7 @@ class SaasTenantVyaparImportView(SaasBaseView):
         company = get_object_or_404(Company, pk=pk)
         files = request.FILES.getlist("files") or request.FILES.getlist("file")
         if not files:
-            return Response({"detail": "Please attach at least one Vyapar .xlsx Excel file."}, status=400)
+            return Response({"detail": "Please attach at least one Excel (.xlsx) file."}, status=400)
 
         mode = (request.data.get("mode") or "preview").strip().lower()
         if mode not in ("preview", "commit"):
@@ -1140,9 +1140,9 @@ class SaasTenantVyaparImportView(SaasBaseView):
             imp = result["imported"]
             audit(
                 request,
-                "vyapar.import",
+                "data.import",
                 (
-                    f"Imported Vyapar data into {company.name}: "
+                    f"Imported financial Excel data into {company.name}: "
                     f"{imp['customers']} customers, {imp['invoices']} invoices, "
                     f"{imp['quotes']} quotes, {imp['expenses']} expenses "
                     f"({imp['duplicates_skipped']} duplicates skipped)"
@@ -1152,4 +1152,4 @@ class SaasTenantVyaparImportView(SaasBaseView):
             )
             return Response(result, status=201)
         except Exception as exc:
-            return Response({"detail": f"Failed to parse Vyapar workbook: {exc}"}, status=400)
+            return Response({"detail": f"Failed to parse Excel workbook: {exc}"}, status=400)

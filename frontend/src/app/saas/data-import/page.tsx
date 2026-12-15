@@ -6,12 +6,12 @@ import { toast } from "sonner";
 import {
   AlertTriangle, Building2, CheckCircle2, FileSpreadsheet, Info, Lock, ShieldCheck, Trash2, Upload, Users,
 } from "lucide-react";
-import { inr, saasApi, type TenantRow, type VyaparCommitResult, type VyaparPreviewResult } from "@/lib/saas";
+import { inr, saasApi, type DataImportCommitResult, type DataImportPreviewResult, type TenantRow } from "@/lib/saas";
 import { Badge, Button, Kpi, PageHeader, Panel, Select, Table, Td, Th } from "@/components/saas/ui";
 
-export default function SaasVyaparImportPage() {
+export default function SaasDataImportPage() {
   const { data: tenantsData, isLoading: loadingTenants } = useQuery({
-    queryKey: ["saas", "tenants-for-vyapar"],
+    queryKey: ["saas", "tenants-for-data-import"],
     queryFn: () => saasApi.tenants({ page_size: 200 }),
   });
 
@@ -36,8 +36,8 @@ export default function SaasVyaparImportPage() {
   const [files, setFiles] = useState<File[]>([]);
   const [includeSalaries, setIncludeSalaries] = useState(true);
   const [skipSuspected, setSkipSuspected] = useState(true);
-  const [preview, setPreview] = useState<VyaparPreviewResult | null>(null);
-  const [committed, setCommitted] = useState<VyaparCommitResult | null>(null);
+  const [preview, setPreview] = useState<DataImportPreviewResult | null>(null);
+  const [committed, setCommitted] = useState<DataImportCommitResult | null>(null);
 
   const buildForm = (mode: "preview" | "commit") => {
     const fd = new FormData();
@@ -53,7 +53,7 @@ export default function SaasVyaparImportPage() {
   const previewMut = useMutation({
     mutationFn: async () => {
       if (!targetTenant) throw new Error("No target company selected.");
-      return (await saasApi.vyaparImport(targetTenant.id, buildForm("preview"))) as VyaparPreviewResult;
+      return (await saasApi.dataImport(targetTenant.id, buildForm("preview"))) as DataImportPreviewResult;
     },
     onSuccess: (res) => {
       setCommitted(null);
@@ -66,7 +66,7 @@ export default function SaasVyaparImportPage() {
   const commitMut = useMutation({
     mutationFn: async () => {
       if (!targetTenant) throw new Error("No target company selected.");
-      return (await saasApi.vyaparImport(targetTenant.id, buildForm("commit"))) as VyaparCommitResult;
+      return (await saasApi.dataImport(targetTenant.id, buildForm("commit"))) as DataImportCommitResult;
     },
     onSuccess: (res) => {
       setCommitted(res);
@@ -82,7 +82,7 @@ export default function SaasVyaparImportPage() {
     if (!picked) return;
     const valid = Array.from(picked).filter((f) => /\.xlsx?$/i.test(f.name));
     if (valid.length === 0) {
-      toast.error("Please select Vyapar Excel (.xlsx) files.");
+      toast.error("Please select Excel (.xlsx) export files.");
       return;
     }
     setFiles((prev) => {
@@ -101,8 +101,8 @@ export default function SaasVyaparImportPage() {
     <div className="space-y-6">
       <PageHeader
         eyebrow="Platform Migration"
-        title="Vyapar Data Importer"
-        description="Safely migrate Vyapar Excel exports (Sale Report, Custom Report, Item Details, Parties) into BrandLumeo Marketing LLP with automatic duplicate detection."
+        title="Financial Data Import"
+        description="Safely migrate accounting Excel exports (Sale Report, Custom Report, Item Details, Parties) into BrandLumeo Marketing LLP with automatic duplicate detection."
       />
 
       {/* Target Company Guardrail */}
@@ -140,13 +140,13 @@ export default function SaasVyaparImportPage() {
 
       {/* Upload & Options */}
       <Panel
-        title="1. Upload Vyapar Excel Files (.xlsx)"
+        title="1. Upload Excel Exports (.xlsx)"
         subtitle="You can upload one or multiple exports together (e.g. Sale Report + Custom Report) and add newer batches over coming days."
       >
         <div className="space-y-4">
           <label className="flex cursor-pointer flex-col items-center justify-center rounded-2xl border border-dashed border-white/15 bg-white/[0.02] px-6 py-10 text-center transition hover:border-[#D9B97A]/50 hover:bg-white/[0.04]">
             <Upload className="mb-3 h-7 w-7 text-[#E9D3A3]" />
-            <div className="text-[14px] font-medium text-white">Click to select Vyapar Excel (.xlsx) files</div>
+            <div className="text-[14px] font-medium text-white">Click to select Excel (.xlsx) files</div>
             <div className="mt-1 text-[12px] text-white/40">
               Supports Custom Report, Sale Report, Item Details, and Party exports — duplicate rows across files or already in CRM are skipped automatically.
             </div>
@@ -277,11 +277,11 @@ export default function SaasVyaparImportPage() {
 
           {/* Spender & Payment Account Mapping */}
           {preview.spender_mapping.length > 0 && (
-            <Panel title="Spender & Account Attribution (Vyapar Payment Type -> CRM)" padded={false}>
+            <Panel title="Spender & Account Attribution (Payment Type -> CRM)" padded={false}>
               <Table>
                 <thead>
                   <tr>
-                    <Th>Vyapar Payment Type</Th>
+                    <Th>Source Payment Type</Th>
                     <Th>Matched CRM Spender</Th>
                     <Th>CRM Expense Type</Th>
                     <Th>Rows</Th>

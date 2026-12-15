@@ -26,7 +26,7 @@ const NAV = [
   {
     group: "Platform",
     items: [
-      { label: "Vyapar import", href: "/saas/vyapar-import", icon: FileSpreadsheet },
+      { label: "Data import", href: "/saas/data-import", icon: FileSpreadsheet },
       { label: "Audit log", href: "/saas/audit", icon: ScrollText },
       { label: "Settings", href: "/saas/settings", icon: Settings },
     ],
