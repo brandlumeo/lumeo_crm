@@ -87,9 +87,9 @@ function QuotesPageContent() {
   const { data: company } = useCurrentCompany();
   const baseCurrency = (company?.currency || "INR").toUpperCase();
   const { data, isLoading } = useQuotes();
-  const { data: customerData } = useCustomerPage({});
-  const { data: dealData } = useDealPage({});
-  const { data: leadData } = useLeadPage({});
+  const { data: customerData } = useCustomerPage({ page_size: 500 });
+  const { data: dealData } = useDealPage({ page_size: 500 });
+  const { data: leadData } = useLeadPage({ page_size: 500 });
   
   const createMutation = useCreateQuote();
   const deleteMutation = useDeleteQuote();

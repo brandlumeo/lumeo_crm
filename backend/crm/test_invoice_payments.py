@@ -109,3 +109,27 @@ def test_invoice_payment_add_edit_delete_and_isolation(inv_pay_env):
     assert Decimal(res_del.data["amount_due"]) == Decimal("72000.00")
     assert res_del.data["payments"] == []
 
+
+def test_flexible_pagination_page_size_and_limit(db):
+    c1 = Company.objects.create(name="Paging Co", slug="paging-co", status="active")
+    u1 = User.objects.create_user(email="u@paging.test", username="upaging", password="Passw0rd!x", company=c1, role="owner")
+    cust = Customer.objects.create(company=c1, name="Client P")
+    for i in range(25):
+        Invoice.objects.create(company=c1, customer=cust, invoice_number=f"INV-P-{i+1:03d}")
+
+    api = APIClient()
+    api.force_authenticate(user=u1)
+
+    default_res = api.get("/api/v1/crm/invoices/")
+    assert default_res.status_code == 200
+    assert default_res.data["count"] == 25
+    assert len(default_res.data["results"]) == 20
+
+    ps_res = api.get("/api/v1/crm/invoices/", {"page_size": 500})
+    assert ps_res.status_code == 200
+    assert len(ps_res.data["results"]) == 25
+
+    lim_res = api.get("/api/v1/crm/invoices/", {"limit": 100})
+    assert lim_res.status_code == 200
+    assert len(lim_res.data["results"]) == 25
+

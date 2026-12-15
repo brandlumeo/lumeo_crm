@@ -244,7 +244,7 @@ REST_FRAMEWORK = {
     'DEFAULT_PERMISSION_CLASSES': (
         'rest_framework.permissions.IsAuthenticated',
     ),
-    'DEFAULT_PAGINATION_CLASS': 'rest_framework.pagination.PageNumberPagination',
+    'DEFAULT_PAGINATION_CLASS': 'config.pagination.FlexiblePageNumberPagination',
     'PAGE_SIZE': env_int('API_PAGE_SIZE', 20),
     # DRF throttling for the login endpoint (defence-in-depth alongside axes)
     'DEFAULT_THROTTLE_CLASSES': [

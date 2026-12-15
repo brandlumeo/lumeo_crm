@@ -383,6 +383,7 @@ export interface ListParams {
   lead?: number;
   customer?: number;
   limit?: number;
+  page_size?: number;
 }
 
 export interface PlanLimits {

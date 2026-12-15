@@ -867,8 +867,12 @@ export const updateInvoiceSettings = async ({ id, data }: { id?: number; data: a
   return res.data;
 };
 
-export async function fetchQuotes(params?: ListParams) {
-  return listPage<Quote>(endpoints.quotes, params);
+export async function fetchQuotes(params?: ListParams): Promise<PaginatedResponse<Quote>> {
+  if (params?.page) {
+    return listPage<Quote>(endpoints.quotes, params);
+  }
+  const results = await fetchAllPages<Quote>(endpoints.quotes, { page_size: 500, ...params });
+  return { count: results.length, next: null, previous: null, results };
 }
 
 export async function createQuote(payload: QuoteInput) {
@@ -894,8 +898,12 @@ export async function deleteQuoteTemplate(id: string) {
   await api.delete(`${endpoints.quoteTemplates}${id}/`);
 }
 
-export async function fetchInvoices(params?: ListParams) {
-  return listPage<Invoice>(endpoints.invoices, params);
+export async function fetchInvoices(params?: ListParams): Promise<PaginatedResponse<Invoice>> {
+  if (params?.page) {
+    return listPage<Invoice>(endpoints.invoices, params);
+  }
+  const results = await fetchAllPages<Invoice>(endpoints.invoices, { page_size: 500, ...params });
+  return { count: results.length, next: null, previous: null, results };
 }
 
 export async function checkInvoiceNumber(invoiceNumber: string, excludeId?: number | null) {

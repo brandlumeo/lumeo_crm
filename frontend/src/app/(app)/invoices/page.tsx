@@ -59,8 +59,8 @@ export default function InvoicesPage() {
   const { data: company } = useCurrentCompany();
   const baseCurrency = (company?.currency || "INR").toUpperCase();
   const { data, isLoading } = useInvoices();
-  const { data: customerData } = useCustomerPage({});
-  const { data: dealData } = useDealPage({});
+  const { data: customerData } = useCustomerPage({ page_size: 500 });
+  const { data: dealData } = useDealPage({ page_size: 500 });
   
   const createMutation = useCreateInvoice();
   const deleteMutation = useDeleteInvoice();
