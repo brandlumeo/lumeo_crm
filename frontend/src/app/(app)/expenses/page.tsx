@@ -744,14 +744,14 @@ export default function ExpensesPage() {
 
         {/* Card 4: Client Recoverable / Billable */}
         <div className="card p-4 sm:p-5 border border-line bg-paper flex items-center gap-3.5 sm:gap-4 shadow-2xs min-w-0 overflow-hidden">
-          <div className="w-11 h-11 bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-800 rounded-xl grid place-items-center shrink-0 text-blue-700 dark:text-blue-400">
+          <div className="w-11 h-11 bg-sky-50 dark:bg-sky-950/40 border border-sky-200 dark:border-sky-800 rounded-xl grid place-items-center shrink-0 text-sky-700 dark:text-sky-400">
             <Sparkles className="w-5 h-5" />
           </div>
           <div className="min-w-0">
             <div className="text-[11px] uppercase tracking-wider text-muted font-medium truncate">
               Client Billable Spend
             </div>
-            <div className="text-[22px] font-semibold tracking-tight text-blue-700 dark:text-blue-400 mt-0.5 font-mono">
+            <div className="text-[22px] font-semibold tracking-tight text-sky-700 dark:text-sky-400 mt-0.5 font-mono">
               {formatINR(kpiBillable.amount)}
             </div>
             <div className="text-[11px] text-muted mt-0.5 truncate">
@@ -1036,7 +1036,7 @@ export default function ExpensesPage() {
                           <div className="mt-1">
                             <span className={cn(
                               "inline-block px-2 py-0.5 rounded-full text-[9.5px] font-bold uppercase border",
-                              exp.status === "settled" ? "bg-blue-50 text-blue-800 border-blue-200" :
+                              exp.status === "settled" ? "bg-sky-50 text-sky-800 border-sky-200" :
                               exp.status === "approved" ? "bg-emerald-50 text-emerald-800 border-emerald-200" :
                               exp.status === "rejected" ? "bg-rose-50 text-rose-800 border-rose-200" :
                               "bg-amber-50 text-amber-800 border-amber-200"
@@ -1076,7 +1076,7 @@ export default function ExpensesPage() {
                                 setSettleReference("");
                                 setSettleNotes("");
                               }}
-                              className="px-2 py-1 text-[10px] font-semibold rounded bg-blue-700 text-white"
+                              className="px-2 py-1 text-[10px] font-semibold rounded bg-sky-700 hover:bg-sky-800 text-white"
                             >
                               Settle
                             </button>
@@ -1204,7 +1204,7 @@ export default function ExpensesPage() {
                                 Company Paid
                               </span>
                             ) : (
-                              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-bold uppercase bg-blue-50 dark:bg-blue-950/40 text-blue-800 dark:text-blue-300 border border-blue-200 dark:border-blue-800">
+                              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-bold uppercase bg-sky-50 dark:bg-sky-950/40 text-sky-800 dark:text-sky-300 border border-sky-200 dark:border-sky-800">
                                 <Wallet className="w-2.5 h-2.5" />
                                 Reimbursement
                               </span>
@@ -1263,7 +1263,7 @@ export default function ExpensesPage() {
                             )}
                             {exp.status === "settled" && (
                               <div className="flex flex-col items-center">
-                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[9.5px] font-bold uppercase bg-blue-50 text-blue-800 border border-blue-200">
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[9.5px] font-bold uppercase bg-sky-50 text-sky-800 border border-sky-200">
                                   <Check className="w-2.5 h-2.5" />
                                   Settled
                                 </span>
@@ -1343,7 +1343,7 @@ export default function ExpensesPage() {
                                     setSettleReference("");
                                     setSettleNotes("");
                                   }}
-                                  className="px-2 py-1 text-[10.5px] font-semibold rounded bg-blue-700 hover:bg-blue-800 text-white transition-all shadow-2xs flex items-center gap-1"
+                                  className="px-2 py-1 text-[10.5px] font-semibold rounded bg-sky-700 hover:bg-sky-800 text-white transition-all shadow-2xs flex items-center gap-1"
                                   title="Disburse payout and mark settled"
                                 >
                                   <Check className="w-3 h-3" />
@@ -1830,7 +1830,7 @@ export default function ExpensesPage() {
               <div className="flex flex-col gap-4">
                 <div className="flex items-center justify-between border-b border-line pb-3">
                   <div className="flex items-center gap-2">
-                    <CheckCircle2 className="w-5 h-5 text-blue-600" />
+                    <CheckCircle2 className="w-5 h-5 text-sky-600" />
                     <Dialog.Title className="font-serif text-lg font-semibold text-ink">
                       Disburse & Settle Claim
                     </Dialog.Title>
@@ -1905,7 +1905,7 @@ export default function ExpensesPage() {
                     type="button"
                     onClick={handleConfirmSettlement}
                     disabled={approveMutation.isPending}
-                    className="px-4 py-2 text-xs font-semibold rounded-lg bg-blue-700 hover:bg-blue-800 text-white transition-all shadow-sm"
+                    className="px-4 py-2 text-xs font-semibold rounded-lg bg-sky-700 hover:bg-sky-800 text-white transition-all shadow-sm"
                   >
                     Confirm Payout & Settle
                   </button>
