@@ -204,6 +204,34 @@ export type PlatformSupportTicket = {
   replies?: PlatformSupportReply[];
 };
 
+export type WorkspaceTicketComment = {
+  id: number;
+  author_name: string;
+  author_email?: string;
+  is_internal: boolean;
+  body: string;
+  created_at: string;
+};
+
+export type WorkspaceTicket = {
+  id: number;
+  subject: string;
+  description: string;
+  status: string;
+  priority: string;
+  company: { id: string; name: string } | null;
+  customer: { id: number; name: string; email: string } | null;
+  assigned_to: { id: number; name: string; email: string } | null;
+  comment_count: number;
+  created_at: string;
+  updated_at: string;
+  comments?: WorkspaceTicketComment[];
+};
+
+export type SaasWorkspaceTicketPage = Page<WorkspaceTicket> & {
+  counts: { all: number; open: number; in_progress: number; waiting: number; resolved: number; closed: number; unlinked: number };
+};
+
 export type SaasSupportTicketPage = Page<PlatformSupportTicket> & {
   counts: { all: number; open: number; in_progress: number; resolved: number; closed: number };
 };
@@ -233,6 +261,12 @@ export const saasApi = {
   replySupportTicket: (id: number, body: { body: string; status?: string }) =>
     api.post<PlatformSupportTicket>(`/saas/support-tickets/${id}/reply/`, body).then((r) => r.data),
   deleteSupportTicket: (id: number) => api.delete(`/saas/support-tickets/${id}/`),
+  workspaceTickets: (p: Params) => api.get<SaasWorkspaceTicketPage>("/saas/workspace-tickets/", { params: clean(p) }).then((r) => r.data),
+  workspaceTicket: (id: number) => api.get<WorkspaceTicket>(`/saas/workspace-tickets/${id}/`).then((r) => r.data),
+  updateWorkspaceTicket: (id: number, body: Record<string, unknown>) =>
+    api.patch<WorkspaceTicket>(`/saas/workspace-tickets/${id}/`, body).then((r) => r.data),
+  replyWorkspaceTicket: (id: number, body: { body: string; status?: string; is_internal?: boolean }) =>
+    api.post<WorkspaceTicket>(`/saas/workspace-tickets/${id}/reply/`, body).then((r) => r.data),
 };
 
 /** Download a CSV export (authenticated) as a file. */

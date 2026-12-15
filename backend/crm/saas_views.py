@@ -17,6 +17,7 @@ from accounts.models import User
 from companies.models import Company, PlatformAuditLog, PlatformSettings, PlatformSupportReply, PlatformSupportTicket
 from subscriptions.models import PLAN_LIMIT_KEYS, PLAN_LIMITS, Plan, Subscription, get_plan_catalog
 
+from .models import Ticket, TicketComment
 from .saas_metrics import counts_as_on_plan, ensure_subscriptions, month_starts, pct_change, subscription_mrr, tenant_rows
 from .saas_serializers import SaasSettingsSerializer
 
@@ -947,3 +948,150 @@ class SaasSupportTicketReplyView(SaasBaseView):
                 pass
 
         return Response(_support_ticket_row(ticket, include_replies=True), status=201)
+
+
+# ── Cross-company CRM workspace tickets (crm.Ticket) ──────────────────────────
+
+def _workspace_ticket_row(t, include_comments=False):
+    data = {
+        "id": t.id,
+        "subject": t.subject,
+        "description": t.description,
+        "status": t.status,
+        "priority": t.priority,
+        "company": {"id": str(t.company_id), "name": t.company.name} if t.company_id else None,
+        "customer": {"id": t.customer_id, "name": t.customer.name, "email": t.customer.email} if t.customer_id and t.customer else None,
+        "assigned_to": {
+            "id": t.assigned_to_id,
+            "name": user_name(t.assigned_to),
+            "email": t.assigned_to.email,
+        } if t.assigned_to_id and t.assigned_to else None,
+        "comment_count": getattr(t, "comment_count", None) if getattr(t, "comment_count", None) is not None else t.comments.count(),
+        "created_at": t.created_at,
+        "updated_at": t.updated_at,
+    }
+    if include_comments:
+        data["comments"] = [
+            {
+                "id": c.id,
+                "author_name": user_name(c.author) if c.author else "User",
+                "author_email": c.author.email if c.author else "",
+                "is_internal": c.is_internal,
+                "body": c.body,
+                "created_at": c.created_at,
+            }
+            for c in t.comments.select_related("author").order_by("created_at")
+        ]
+    return data
+
+
+class SaasWorkspaceTicketListView(SaasBaseView):
+    """GET /api/v1/saas/workspace-tickets/ : read all crm.Ticket rows across every company."""
+
+    def get(self, request):
+        base_qs = Ticket.objects.select_related("company", "customer", "assigned_to").annotate(
+            comment_count=Count("comments")
+        )
+        counts = {
+            "all": base_qs.count(),
+            "open": base_qs.filter(status=Ticket.Status.OPEN).count(),
+            "in_progress": base_qs.filter(status=Ticket.Status.IN_PROGRESS).count(),
+            "waiting": base_qs.filter(status=Ticket.Status.WAITING).count(),
+            "resolved": base_qs.filter(status=Ticket.Status.RESOLVED).count(),
+            "closed": base_qs.filter(status=Ticket.Status.CLOSED).count(),
+            "unlinked": base_qs.filter(customer__isnull=True).count(),
+        }
+
+        qs = base_qs
+        search = (request.query_params.get("search") or "").strip()
+        if search:
+            qs = qs.filter(
+                Q(subject__icontains=search)
+                | Q(description__icontains=search)
+                | Q(company__name__icontains=search)
+                | Q(customer__name__icontains=search)
+            )
+        status_param = (request.query_params.get("status") or "").strip()
+        if status_param:
+            qs = qs.filter(status=status_param)
+        priority_param = (request.query_params.get("priority") or "").strip()
+        if priority_param:
+            qs = qs.filter(priority=priority_param)
+        company_id = (request.query_params.get("company_id") or "").strip()
+        if company_id:
+            qs = qs.filter(company_id=company_id)
+        if request.query_params.get("scope") == "unlinked":
+            qs = qs.filter(customer__isnull=True)
+
+        page = paginate(request, qs, default_size=25)
+        page["results"] = [_workspace_ticket_row(t, include_comments=False) for t in page["results"]]
+        page["counts"] = counts
+        return Response(page)
+
+
+class SaasWorkspaceTicketDetailView(SaasBaseView):
+    def get(self, request, pk):
+        ticket = get_object_or_404(
+            Ticket.objects.select_related("company", "customer", "assigned_to").prefetch_related("comments__author"),
+            pk=pk,
+        )
+        return Response(_workspace_ticket_row(ticket, include_comments=True))
+
+    def patch(self, request, pk):
+        ticket = get_object_or_404(Ticket.objects.select_related("company", "customer", "assigned_to"), pk=pk)
+        valid_statuses = {c[0] for c in Ticket.Status.choices}
+        valid_priorities = {c[0] for c in Ticket.Priority.choices}
+        changed = []
+
+        if "status" in request.data:
+            s = str(request.data["status"]).strip()
+            if s not in valid_statuses:
+                return Response({"detail": f"Invalid status '{s}'."}, status=400)
+            if s != ticket.status:
+                ticket.status = s
+                changed.append(f"status={s}")
+
+        if "priority" in request.data:
+            p = str(request.data["priority"]).strip()
+            if p not in valid_priorities:
+                return Response({"detail": f"Invalid priority '{p}'."}, status=400)
+            if p != ticket.priority:
+                ticket.priority = p
+                changed.append(f"priority={p}")
+
+        ticket.save()
+        if changed:
+            audit(
+                request,
+                "workspace_ticket.update",
+                f"Updated workspace ticket #{ticket.id} ({ticket.subject}): {', '.join(changed)}",
+                company=ticket.company,
+                ticket_id=ticket.id,
+            )
+        return Response(_workspace_ticket_row(ticket, include_comments=True))
+
+
+class SaasWorkspaceTicketReplyView(SaasBaseView):
+    def post(self, request, pk):
+        ticket = get_object_or_404(Ticket.objects.select_related("company", "customer", "assigned_to"), pk=pk)
+        body = (request.data.get("body") or "").strip()
+        if not body:
+            return Response({"detail": "Comment body is required."}, status=400)
+        TicketComment.objects.create(
+            ticket=ticket,
+            author=request.user,
+            body=body,
+            is_internal=bool(request.data.get("is_internal", False)),
+        )
+        next_status = (request.data.get("status") or "").strip()
+        if next_status and next_status in {c[0] for c in Ticket.Status.choices}:
+            ticket.status = next_status
+            ticket.save(update_fields=["status", "updated_at"])
+        audit(
+            request,
+            "workspace_ticket.reply",
+            f"Commented on workspace ticket #{ticket.id} ({ticket.subject})",
+            company=ticket.company,
+            ticket_id=ticket.id,
+        )
+        return Response(_workspace_ticket_row(ticket, include_comments=True), status=201)

@@ -24,4 +24,7 @@ urlpatterns = [
     path("support-tickets/", v.SaasSupportTicketListView.as_view(), name="saas-support-tickets"),
     path("support-tickets/<int:pk>/", v.SaasSupportTicketDetailView.as_view(), name="saas-support-ticket-detail"),
     path("support-tickets/<int:pk>/reply/", v.SaasSupportTicketReplyView.as_view(), name="saas-support-ticket-reply"),
+    path("workspace-tickets/", v.SaasWorkspaceTicketListView.as_view(), name="saas-workspace-tickets"),
+    path("workspace-tickets/<int:pk>/", v.SaasWorkspaceTicketDetailView.as_view(), name="saas-workspace-ticket-detail"),
+    path("workspace-tickets/<int:pk>/reply/", v.SaasWorkspaceTicketReplyView.as_view(), name="saas-workspace-ticket-reply"),
 ]

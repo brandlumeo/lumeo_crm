@@ -192,3 +192,29 @@ def test_cross_company_support_tickets(platform):
     assert my_res.status_code == 200
     assert my_res.data["results"][0]["status"] == "resolved"
     assert my_res.data["results"][0]["replies"][0]["is_admin_reply"] is True
+
+
+def test_cross_company_workspace_tickets(platform):
+    from crm.models import Ticket
+    acme, trial = platform["acme"], platform["trial"]
+    t1 = Ticket.objects.create(company=acme, subject="Acme Bug", description="Help", priority="high", status="open")
+    t2 = Ticket.objects.create(company=trial, subject="Trial Question", description="How to", priority="low", status="open")
+
+    owner_client = APIClient()
+    owner_client.force_authenticate(user=platform["owner"])
+    assert owner_client.get("/api/v1/saas/workspace-tickets/").status_code == 403
+
+    res = platform["admin"].get("/api/v1/saas/workspace-tickets/")
+    assert res.status_code == 200
+    assert res.data["counts"]["all"] == 2
+    assert {r["company"]["name"] for r in res.data["results"]} == {"Acme Retail", "Trial Co"}
+
+    rep = platform["admin"].post(
+        f"/api/v1/saas/workspace-tickets/{t2.id}/reply/",
+        {"body": "Checking this now", "status": "resolved"},
+        format="json",
+    )
+    assert rep.status_code == 201
+    assert rep.data["status"] == "resolved"
+    assert len(rep.data["comments"]) == 1
+    assert t1.id != t2.id
