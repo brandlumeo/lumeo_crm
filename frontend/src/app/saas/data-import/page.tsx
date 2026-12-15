@@ -16,10 +16,19 @@ export default function SaasDataImportPage() {
   });
 
   const tenants = tenantsData?.results || [];
-  const brandlumeoTenant = useMemo(
-    () => tenants.find((t: TenantRow) => t.name.toLowerCase().includes("brandlumeo")) || null,
-    [tenants]
-  );
+  const brandlumeoMatches = useMemo(() => {
+    const matches = tenants.filter((t: TenantRow) => t.name.toLowerCase().includes("brandlumeo"));
+    return [...matches].sort((a, b) => {
+      const aLlp = a.name.toLowerCase().includes("marketing llp") ? 1 : 0;
+      const bLlp = b.name.toLowerCase().includes("marketing llp") ? 1 : 0;
+      if (aLlp !== bLlp) return bLlp - aLlp;
+      const aScore = (a.users || 0) * 10 + (a.usage?.invoices || 0) + (a.usage?.customers || 0);
+      const bScore = (b.users || 0) * 10 + (b.usage?.invoices || 0) + (b.usage?.customers || 0);
+      return bScore - aScore;
+    });
+  }, [tenants]);
+
+  const brandlumeoTenant = brandlumeoMatches[0] || null;
 
   const [selectedTenantId, setSelectedTenantId] = useState<string>("");
   useEffect(() => {
@@ -110,7 +119,7 @@ export default function SaasDataImportPage() {
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           {loadingTenants ? (
             <div className="text-[13px] text-white/50">Loading workspaces…</div>
-          ) : brandlumeoTenant ? (
+          ) : brandlumeoMatches.length === 1 && brandlumeoTenant ? (
             <div className="flex flex-wrap items-center gap-3">
               <span className="inline-flex items-center gap-2 rounded-xl border border-emerald-400/25 bg-emerald-400/10 px-3.5 py-2 text-[13px] font-medium text-emerald-200">
                 <Lock className="h-3.5 w-3.5" />
@@ -118,6 +127,25 @@ export default function SaasDataImportPage() {
                 {brandlumeoTenant.name}
               </span>
               <span className="text-[12px] text-white/45">Locked strictly to BrandLumeo Marketing LLP</span>
+            </div>
+          ) : brandlumeoMatches.length > 1 ? (
+            <div className="flex flex-wrap items-center gap-3">
+              <Select
+                value={selectedTenantId}
+                onChange={(val) => {
+                  setSelectedTenantId(val);
+                  setPreview(null);
+                  setCommitted(null);
+                }}
+                className="w-full sm:w-96"
+              >
+                {brandlumeoMatches.map((t: TenantRow) => (
+                  <option key={t.id} value={t.id}>
+                    {t.name} ({t.users} users · {t.usage.customers} customers · {t.usage.invoices} invoices)
+                  </option>
+                ))}
+              </Select>
+              <span className="text-[12px] text-amber-300/80">Multiple BrandLumeo workspaces found — confirm target account</span>
             </div>
           ) : (
             <Select value={selectedTenantId} onChange={setSelectedTenantId} className="w-full sm:w-80">
@@ -130,7 +158,8 @@ export default function SaasDataImportPage() {
 
           {targetTenant && (
             <div className="text-[12px] text-white/45 tabular-nums">
-              Existing CRM records: <strong className="text-white/80">{targetTenant.usage.customers}</strong> customers ·{" "}
+              Existing CRM records: <strong className="text-white/80">{targetTenant.users}</strong> users ·{" "}
+              <strong className="text-white/80">{targetTenant.usage.customers}</strong> customers ·{" "}
               <strong className="text-white/80">{targetTenant.usage.invoices}</strong> invoices ·{" "}
               <strong className="text-white/80">{targetTenant.usage.quotes}</strong> quotes
             </div>
