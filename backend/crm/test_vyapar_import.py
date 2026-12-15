@@ -164,6 +164,8 @@ def _build_standalone_expense_workbook():
     ws.append(["26/04/2026", " EX-BL-2026-04-15", "", "", "MARKETING EXPENCE", "AFTHAB", 1964.33, 1964.33, 0, "", "Paid", ""])
     # Salary row sharing invoice no
     ws.append(["30/09/2026", "EX-BL-2026-09-36", "", "", "salary", "NOT PAID", 7401, 7401, 0, "", "Paid", ""])  # dup of DB
+    # Export summary footer row ("Total" in Payment Type column) -> must be skipped!
+    ws.append(["", "", "", "", "", "Total", 795277, "", "", "", "", ""])
 
     items_ws = wb.create_sheet("Item Details")
     items_ws.append(["Date", "Order No.", "Party Name", "Category Name", "Item Name", "Description", "Quantity", "UnitPrice", "Tax Percent", "Tax", "Amount"])

@@ -111,7 +111,7 @@ def _is_salary_category(raw: str, title: str) -> bool:
 
 
 def _build_user_matcher(company):
-    users = list(User.objects.filter(company=company))
+    users = list(User.objects.filter(company=company).exclude(role=User.Role.CUSTOMER))
     by_token = {}
     for u in users:
         candidates = [
@@ -252,9 +252,12 @@ def parse_vyapar_workbooks(files) -> dict:
                 for r in rows[header_idx + 1 :]:
                     if not r or all(v is None or _norm_ws(v) == "" for v in r):
                         continue
-                    # Skip Vyapar footer "Total" row
+                    # Skip export summary footer "Total" row (can appear in first col, Party Phone No., Payment Type, etc.)
                     first_text = _norm_ws(r[0] if len(r) > 0 else "")
-                    if first_text.lower() == "total" or _norm_ws(_get_col(r, hmap, "Party Phone No.")).lower() == "total":
+                    if first_text.lower() == "total" or any(
+                        _norm_ws(_get_col(r, hmap, col)).lower() == "total"
+                        for col in ("Party Phone No.", "Transaction Type", "Type", "Payment Type", "Category Name", "Party Name")
+                    ):
                         continue
 
                     if sheet_kind == "item_details":
@@ -482,6 +485,8 @@ def parse_vyapar_workbooks(files) -> dict:
         paid = _to_dec(_get_col(r, hmap, "Received/Paid Amount", "Paid Amount", "Paid"))
         status_raw = _norm_ws(_get_col(r, hmap, "Status"))
         desc = _norm_ws(_get_col(r, hmap, "Description"))
+        if not dt and not ref_no and not cat_name:
+            continue
         if not ref_no and not cat_name and total == 0 and paid == 0:
             continue
         _append_expense_row(
@@ -758,7 +763,7 @@ def _plan_vyapar_import(company, parsed: dict, *, include_salaries: bool = True,
                 "ref": exp["ref_no"],
                 "party": exp["payment_type"] or exp["category_raw"],
                 "amount": str(amt_2dp),
-                "reason": "Duplicate row inside uploaded Vyapar export",
+                "reason": "Duplicate row inside uploaded Excel export",
             })
             continue
         seen_batch_expenses.add(batch_key)
@@ -836,7 +841,7 @@ def _plan_vyapar_import(company, parsed: dict, *, include_salaries: bool = True,
         anomalies.append({
             "kind": "Payment-In Rows Excluded",
             "ref": f"{len(parsed['ignored_payment_in'])} rows",
-            "detail": "Vyapar Payment-In rows are not imported separately because each Sale invoice's Received Amount already records collected payments cleanly without double-counting.",
+            "detail": "Standalone Payment-In rows are not imported separately because each Sale invoice's Received Amount already records collected payments cleanly without double-counting.",
         })
     if parsed["ignored_proforma"]:
         anomalies.append({
