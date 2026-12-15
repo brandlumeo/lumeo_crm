@@ -232,6 +232,51 @@ export type SaasWorkspaceTicketPage = Page<WorkspaceTicket> & {
   counts: { all: number; open: number; in_progress: number; waiting: number; resolved: number; closed: number; unlinked: number };
 };
 
+export type VyaparPreviewResult = {
+  company: { id: string; name: string };
+  files_read: string[];
+  summary: {
+    customers_new: number;
+    customers_matched: number;
+    invoices_to_import: number;
+    quotes_to_import: number;
+    expenses_to_import: number;
+    duplicates_skipped: number;
+    salaries_skipped: number;
+    proforma_skipped: number;
+    payment_in_skipped: number;
+    total_sales_amount: string;
+    total_received_amount: string;
+    total_pending_amount: string;
+    total_expense_amount: string;
+  };
+  spender_mapping: {
+    vyapar_payment_type: string;
+    matched_crm_user: string | null;
+    expense_type: string;
+    payment_method: string;
+    count: number;
+    total: string;
+  }[];
+  duplicates: { kind: string; ref: string; party: string; amount: string; reason: string }[];
+  anomalies: { kind: string; ref: string; detail: string }[];
+  sample_invoices: { invoice_number: string; date: string; party: string; total: string; received: string; balance: string; items_count: number }[];
+  sample_quotes: { quote_number: string; date: string; party: string; total: string; items_count: number }[];
+  sample_expenses: { ref: string; date: string; title: string; category: string; spender: string; amount: string }[];
+};
+
+export type VyaparCommitResult = {
+  company: { id: string; name: string };
+  imported: {
+    customers: number;
+    invoices: number;
+    quotes: number;
+    expenses: number;
+    duplicates_skipped: number;
+  };
+  anomalies: { kind: string; ref: string; detail: string }[];
+};
+
 export type SaasSupportTicketPage = Page<PlatformSupportTicket> & {
   counts: { all: number; open: number; in_progress: number; resolved: number; closed: number };
 };
@@ -267,6 +312,10 @@ export const saasApi = {
     api.patch<WorkspaceTicket>(`/saas/workspace-tickets/${id}/`, body).then((r) => r.data),
   replyWorkspaceTicket: (id: number, body: { body: string; status?: string; is_internal?: boolean }) =>
     api.post<WorkspaceTicket>(`/saas/workspace-tickets/${id}/reply/`, body).then((r) => r.data),
+  vyaparImport: (tenantId: string, formData: FormData) =>
+    api.post<VyaparPreviewResult | VyaparCommitResult>(`/saas/tenants/${tenantId}/vyapar-import/`, formData, {
+      headers: { "Content-Type": "multipart/form-data" },
+    }).then((r) => r.data),
 };
 
 /** Download a CSV export (authenticated) as a file. */

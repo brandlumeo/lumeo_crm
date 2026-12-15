@@ -245,6 +245,7 @@ class ExpenseClaim(models.Model):
     # Settlement / Reimbursement Payout
     settled_at = models.DateField(null=True, blank=True)
     settlement_reference = models.CharField(max_length=100, blank=True, default="")
+    external_ref = models.CharField(max_length=120, blank=True, default="", db_index=True)
 
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)

@@ -11,6 +11,7 @@ from django.http import HttpResponse
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from rest_framework import permissions, serializers, views
+from rest_framework.parsers import FormParser, MultiPartParser
 from rest_framework.response import Response
 
 from accounts.models import User
@@ -1095,3 +1096,60 @@ class SaasWorkspaceTicketReplyView(SaasBaseView):
             ticket_id=ticket.id,
         )
         return Response(_workspace_ticket_row(ticket, include_comments=True), status=201)
+
+
+# ── Vyapar Migration Importer ─────────────────────────────────────────────────
+
+class SaasTenantVyaparImportView(SaasBaseView):
+    """POST /api/v1/saas/tenants/<uuid:pk>/vyapar-import/ (mode='preview'|'commit')."""
+
+    parser_classes = [MultiPartParser, FormParser]
+
+    def post(self, request, pk):
+        from .vyapar_import import execute_vyapar_import, preview_vyapar_import
+
+        company = get_object_or_404(Company, pk=pk)
+        files = request.FILES.getlist("files") or request.FILES.getlist("file")
+        if not files:
+            return Response({"detail": "Please attach at least one Vyapar .xlsx Excel file."}, status=400)
+
+        mode = (request.data.get("mode") or "preview").strip().lower()
+        if mode not in ("preview", "commit"):
+            return Response({"detail": "mode must be 'preview' or 'commit'."}, status=400)
+
+        include_salaries = str(request.data.get("include_salaries", "true")).lower() in ("true", "1", "yes")
+        skip_suspected = str(request.data.get("skip_suspected_duplicates", "true")).lower() in ("true", "1", "yes")
+
+        try:
+            if mode == "preview":
+                result = preview_vyapar_import(
+                    company,
+                    files,
+                    include_salaries=include_salaries,
+                    skip_suspected_duplicates=skip_suspected,
+                )
+                return Response(result)
+
+            result = execute_vyapar_import(
+                company,
+                files,
+                actor_user=request.user,
+                include_salaries=include_salaries,
+                skip_suspected_duplicates=skip_suspected,
+            )
+            imp = result["imported"]
+            audit(
+                request,
+                "vyapar.import",
+                (
+                    f"Imported Vyapar data into {company.name}: "
+                    f"{imp['customers']} customers, {imp['invoices']} invoices, "
+                    f"{imp['quotes']} quotes, {imp['expenses']} expenses "
+                    f"({imp['duplicates_skipped']} duplicates skipped)"
+                ),
+                company=company,
+                imported=imp,
+            )
+            return Response(result, status=201)
+        except Exception as exc:
+            return Response({"detail": f"Failed to parse Vyapar workbook: {exc}"}, status=400)

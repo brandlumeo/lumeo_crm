@@ -5,7 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
 import {
-  LayoutDashboard, Building2, Users, Settings, ArrowLeft, Wallet, Menu, X, Search, ScrollText, Command, Loader2, CornerDownLeft, LifeBuoy,
+  LayoutDashboard, Building2, Users, Settings, ArrowLeft, Wallet, Menu, X, Search, ScrollText, Command, Loader2, CornerDownLeft, LifeBuoy, FileSpreadsheet,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useCurrentUser } from "@/lib/queries";
@@ -26,6 +26,7 @@ const NAV = [
   {
     group: "Platform",
     items: [
+      { label: "Vyapar import", href: "/saas/vyapar-import", icon: FileSpreadsheet },
       { label: "Audit log", href: "/saas/audit", icon: ScrollText },
       { label: "Settings", href: "/saas/settings", icon: Settings },
     ],

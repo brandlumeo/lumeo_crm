@@ -782,7 +782,7 @@ class Invoice(SalesTaxMixin, models.Model):
         choices=Status.choices,
         default=Status.DRAFT,
     )
-    issue_date = models.DateField(auto_now_add=True)
+    issue_date = models.DateField(default=timezone.localdate)
     due_date = models.DateField(null=True, blank=True)
     currency = models.CharField(max_length=3, blank=True, null=True, help_text='3-letter currency code')
     exchange_rate = models.DecimalField(max_digits=18, decimal_places=6, default=1, help_text="Base-currency units per 1 unit of this document's currency")
@@ -874,7 +874,7 @@ class InvoicePayment(models.Model):
         related_name="payments",
     )
     amount = models.DecimalField(max_digits=12, decimal_places=2)
-    payment_date = models.DateField(auto_now_add=True)
+    payment_date = models.DateField(default=timezone.localdate)
     payment_method = models.CharField(max_length=50)
     transaction_id = models.CharField(max_length=255, blank=True, null=True)
     receipt_number = models.CharField(max_length=50, blank=True, null=True, unique=True, db_index=True)

@@ -54,3 +54,4 @@ google-auth-httplib2
 google-auth-oauthlib
 msal
 cryptography
+openpyxl==3.1.5
