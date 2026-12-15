@@ -1,7 +1,8 @@
 """Incremental Vyapar Excel importer scoped to a single tenant company.
 
-Supports Vyapar exports:
+Supports exports:
 - Sale Report + Item Details
+- Expense Report + Item Details (with Invoice No / Order No.)
 - Custom Report (All Transactions: Sale, Estimate, Proforma Invoice, Payment-In, Expense) + Item Details
 - Party Report (Customers) / Item Catalog exports
 
@@ -181,14 +182,18 @@ def parse_vyapar_workbooks(files) -> dict:
     expenses_list: list[dict] = []
     parties_catalog: list[dict] = []
     products_catalog: list[dict] = []
+    items_by_file_ref_date: dict[tuple[str, str, str], list[dict]] = defaultdict(list)
+    items_by_file_ref_only: dict[tuple[str, str], list[dict]] = defaultdict(list)
     items_by_ref_date: dict[tuple[str, str], list[dict]] = defaultdict(list)
     items_by_ref_only: dict[str, list[dict]] = defaultdict(list)
+    files_with_item_details: set[str] = set()
     ignored_proforma: list[dict] = []
     ignored_payment_in: list[dict] = []
     files_read: list[str] = []
 
     raw_custom_rows = []
     raw_sale_rows = []
+    raw_expense_rows = []
 
     for f in files:
         fname = getattr(f, "name", "upload.xlsx")
@@ -208,7 +213,7 @@ def parse_vyapar_workbooks(files) -> dict:
                 for i, r in enumerate(rows[:20]):
                     hm = _header_map(r)
                     # Detect sheet kind
-                    if "invoice no./txn no." in hm and "item name" in hm:
+                    if ("invoice no./txn no." in hm or "order no." in hm or "order no" in hm) and "item name" in hm:
                         header_idx = i
                         hmap = hm
                         sheet_kind = "item_details"
@@ -222,6 +227,13 @@ def parse_vyapar_workbooks(files) -> dict:
                         header_idx = i
                         hmap = hm
                         sheet_kind = "sale_report"
+                        break
+                    if ("invoice no" in hm or "invoice no." in hm) and "category name" in hm and any(
+                        k in hm for k in ("total amount", "received/paid amount", "payment type")
+                    ):
+                        header_idx = i
+                        hmap = hm
+                        sheet_kind = "expense_report"
                         break
                     if "party name" in hm and any(k in hm for k in ("phone no.", "phone no", "phone", "email", "gstin", "receivable balance", "address", "billing address")):
                         header_idx = i
@@ -246,8 +258,9 @@ def parse_vyapar_workbooks(files) -> dict:
                         continue
 
                     if sheet_kind == "item_details":
+                        files_with_item_details.add(fname)
                         tx_date = _parse_date(_get_col(r, hmap, "Date"))
-                        ref_no = _norm_ws(_get_col(r, hmap, "Invoice No./Txn No.", "Reference No"))
+                        ref_no = _norm_ws(_get_col(r, hmap, "Invoice No./Txn No.", "Order No.", "Order No", "Reference No"))
                         item_name = _norm_ws(_get_col(r, hmap, "Item Name"))
                         if not ref_no or not item_name:
                             continue
@@ -274,11 +287,16 @@ def parse_vyapar_workbooks(files) -> dict:
                             "amount": amt,
                         }
                         if item_rec["date_iso"]:
+                            items_by_file_ref_date[(fname, item_rec["date_iso"], item_rec["ref_ci"])].append(item_rec)
                             items_by_ref_date[(item_rec["date_iso"], item_rec["ref_ci"])].append(item_rec)
+                        items_by_file_ref_only[(fname, item_rec["ref_ci"])].append(item_rec)
                         items_by_ref_only[item_rec["ref_ci"]].append(item_rec)
 
                     elif sheet_kind == "sale_report":
                         raw_sale_rows.append((r, hmap, fname))
+
+                    elif sheet_kind == "expense_report":
+                        raw_expense_rows.append((r, hmap, fname))
 
                     elif sheet_kind == "custom_report":
                         raw_custom_rows.append((r, hmap, fname))
@@ -307,8 +325,37 @@ def parse_vyapar_workbooks(files) -> dict:
         finally:
             wb.close()
 
-    # Track occurrence index for expense ref numbers with multiple distinct rows on same date
-    expense_item_cursor: dict[tuple[str, str], int] = defaultdict(int)
+    # Track occurrence index per (source_kind, file, date, ref_no) for split lines sharing one ref no
+    expense_item_cursor: dict[tuple[str, str, str, str], int] = defaultdict(int)
+
+    def _append_expense_row(*, source_kind: str, fname: str, dt: date | None, ref_no: str, cat_name: str, pay_type: str, status_raw: str, desc: str, paid: Decimal, total: Decimal):
+        date_iso = dt.isoformat() if dt else ""
+        ref_ci = ref_no.lower()
+        cur_key = (source_kind, fname, date_iso, ref_ci)
+        cur_idx = expense_item_cursor[cur_key]
+        if fname in files_with_item_details:
+            cand_items = items_by_file_ref_date.get((fname, date_iso, ref_ci)) or items_by_file_ref_only.get((fname, ref_ci)) or []
+        else:
+            cand_items = items_by_ref_date.get((date_iso, ref_ci)) or items_by_ref_only.get(ref_ci) or []
+        matched_item = cand_items[cur_idx] if cur_idx < len(cand_items) else (cand_items[0] if len(cand_items) == 1 else None)
+        expense_item_cursor[cur_key] += 1
+
+        item_title = matched_item["item_name"] if matched_item else ""
+        item_desc = matched_item["description"] if matched_item else ""
+        final_title = item_title or cat_name or ref_no or "Business Expense"
+        expenses_list.append({
+            "ref_no": ref_no,
+            "ref_ci": ref_ci,
+            "date": dt,
+            "category_raw": cat_name,
+            "title": final_title[:255],
+            "item_description": item_desc,
+            "description": desc,
+            "amount": paid if paid > 0 else total,
+            "payment_type": pay_type,
+            "status_raw": status_raw,
+            "source_file": fname,
+        })
 
     def _upsert_sale(rec: dict):
         key = rec["ref_ci"]
@@ -413,29 +460,42 @@ def parse_vyapar_workbooks(files) -> dict:
                 "status": status_raw,
             })
         elif tx_lower == "expense":
-            date_iso = dt.isoformat() if dt else ""
-            ref_ci = ref_no.lower()
-            cur_idx = expense_item_cursor[(date_iso, ref_ci)]
-            cand_items = items_by_ref_date.get((date_iso, ref_ci)) or items_by_ref_only.get(ref_ci) or []
-            matched_item = cand_items[cur_idx] if cur_idx < len(cand_items) else (cand_items[0] if len(cand_items) == 1 else None)
-            expense_item_cursor[(date_iso, ref_ci)] += 1
+            _append_expense_row(
+                source_kind="custom_report",
+                fname=fname,
+                dt=dt,
+                ref_no=ref_no,
+                cat_name=cat_name,
+                pay_type=pay_type,
+                status_raw=status_raw,
+                desc=desc,
+                paid=paid,
+                total=total,
+            )
 
-            item_title = matched_item["item_name"] if matched_item else ""
-            item_desc = matched_item["description"] if matched_item else ""
-            final_title = item_title or cat_name or ref_no or "Business Expense"
-            expenses_list.append({
-                "ref_no": ref_no,
-                "ref_ci": ref_ci,
-                "date": dt,
-                "category_raw": cat_name,
-                "title": final_title[:255],
-                "item_description": item_desc,
-                "description": desc,
-                "amount": paid if paid > 0 else total,
-                "payment_type": pay_type,
-                "status_raw": status_raw,
-                "source_file": fname,
-            })
+    for r, hmap, fname in raw_expense_rows:
+        ref_no = _norm_ws(_get_col(r, hmap, "Invoice No", "Invoice No.", "Reference No"))
+        dt = _parse_date(_get_col(r, hmap, "Date"))
+        cat_name = _norm_ws(_get_col(r, hmap, "Category Name"))
+        pay_type = _norm_ws(_get_col(r, hmap, "Payment Type"))
+        total = _to_dec(_get_col(r, hmap, "Total Amount", "Total"))
+        paid = _to_dec(_get_col(r, hmap, "Received/Paid Amount", "Paid Amount", "Paid"))
+        status_raw = _norm_ws(_get_col(r, hmap, "Status"))
+        desc = _norm_ws(_get_col(r, hmap, "Description"))
+        if not ref_no and not cat_name and total == 0 and paid == 0:
+            continue
+        _append_expense_row(
+            source_kind="expense_report",
+            fname=fname,
+            dt=dt,
+            ref_no=ref_no,
+            cat_name=cat_name,
+            pay_type=pay_type,
+            status_raw=status_raw,
+            desc=desc,
+            paid=paid,
+            total=total,
+        )
 
     # Attach line items onto Sales & Estimates
     for inv in sales_by_ref.values():
@@ -481,10 +541,14 @@ def _plan_vyapar_import(company, parsed: dict, *, include_salaries: bool = True,
     existing_expenses = list(ExpenseClaim.objects.filter(company=company))
     exp_exact_keys = set()
     exp_refs = set()
+    exp_ref_sigs: dict[str, set[tuple]] = defaultdict(set)
     for ex in existing_expenses:
+        amt_2 = ex.amount.quantize(TWO_DP)
         if ex.external_ref:
-            exp_refs.add(ex.external_ref.strip().lower())
-        exp_exact_keys.add((ex.expense_date, ex.amount.quantize(TWO_DP), _norm_ws(ex.title).lower()))
+            ref_k = ex.external_ref.strip().lower()
+            exp_refs.add(ref_k)
+            exp_ref_sigs[ref_k].add((ex.expense_date, amt_2))
+        exp_exact_keys.add((ex.expense_date, amt_2, _norm_ws(ex.title).lower()))
 
     def _find_existing_customer(name: str, phone: str):
         nkey = _norm_party_key(name)
@@ -699,12 +763,33 @@ def _plan_vyapar_import(company, parsed: dict, *, include_salaries: bool = True,
             continue
         seen_batch_expenses.add(batch_key)
 
-        ref_occurrence_counter[exp["ref_ci"]] += 1
-        occ = ref_occurrence_counter[exp["ref_ci"]]
+        if (dt, amt_2dp, title_norm) in exp_exact_keys:
+            duplicates.append({
+                "kind": "Expense",
+                "ref": exp["ref_no"],
+                "party": exp["payment_type"] or exp["category_raw"],
+                "amount": str(amt_2dp),
+                "reason": "Already exists in CRM expenses",
+            })
+            continue
+
+        occ = ref_occurrence_counter[exp["ref_ci"]] + 1
+        dup_found = False
+        while True:
+            candidate_ref = exp["ref_no"] if occ == 1 else f"{exp['ref_no']}#{occ}"
+            cand_ci = candidate_ref.lower()
+            if cand_ci not in exp_refs:
+                break
+            if (dt, amt_2dp) in exp_ref_sigs.get(cand_ci, set()):
+                dup_found = True
+                break
+            occ += 1
+
+        ref_occurrence_counter[exp["ref_ci"]] = occ
         unique_ext_ref = exp["ref_no"] if occ == 1 else f"{exp['ref_no']}#{occ}"
         ext_ref_ci = unique_ext_ref.lower()
 
-        if ext_ref_ci in exp_refs or (dt, amt_2dp, title_norm) in exp_exact_keys:
+        if dup_found:
             duplicates.append({
                 "kind": "Expense",
                 "ref": unique_ext_ref,
@@ -713,6 +798,8 @@ def _plan_vyapar_import(company, parsed: dict, *, include_salaries: bool = True,
                 "reason": "Already exists in CRM expenses",
             })
             continue
+        exp_refs.add(ext_ref_ci)
+        exp_ref_sigs[ext_ref_ci].add((dt, amt_2dp))
 
         matched_user = _match_user(user_map, exp["payment_type"])
         exp_type, pay_method, st = _classify_payment_type(exp["payment_type"], matched_user)

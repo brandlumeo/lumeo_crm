@@ -102,7 +102,7 @@ export default function SaasDataImportPage() {
       <PageHeader
         eyebrow="Platform Migration"
         title="Financial Data Import"
-        description="Safely migrate accounting Excel exports (Sale Report, Custom Report, Item Details, Parties) into BrandLumeo Marketing LLP with automatic duplicate detection."
+        description="Safely migrate accounting Excel exports (Sale Report, Expense Report, Custom Report, Item Details, Parties) into BrandLumeo Marketing LLP with automatic duplicate detection."
       />
 
       {/* Target Company Guardrail */}
@@ -148,7 +148,7 @@ export default function SaasDataImportPage() {
             <Upload className="mb-3 h-7 w-7 text-[#E9D3A3]" />
             <div className="text-[14px] font-medium text-white">Click to select Excel (.xlsx) files</div>
             <div className="mt-1 text-[12px] text-white/40">
-              Supports Custom Report, Sale Report, Item Details, and Party exports — duplicate rows across files or already in CRM are skipped automatically.
+              Supports Custom Report, Sale Report, Expense Report, Item Details, and Party exports — duplicate rows across files or already in CRM are skipped automatically.
             </div>
             <input
               type="file"

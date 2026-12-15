@@ -150,3 +150,64 @@ def test_vyapar_preview_commit_and_deduplication(db):
     assert reupload.data["imported"]["quotes"] == 0
     assert reupload.data["imported"]["expenses"] == 0
 
+
+def _build_standalone_expense_workbook():
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.title = "Expense Report"
+    ws.append(["Date", "Invoice No", "Party Name", "GSTIN", "Category Name", "Payment Type", "Total Amount", "Received/Paid Amount", "Balance Due", "Due Date", "Status", "Description"])
+    # Duplicate of row already imported from CustomReport -> should skip cleanly
+    ws.append(["26/07/2026", "EX-BL-2026-07-57", "", "", "AD PAYMENT", "AFTHAB", 500, 500, 0, "", "Paid", ""])
+    # Recycled Invoice No on a NEW date -> must NOT be falsely skipped
+    ws.append(["28/07/2026", "EX-BL-2026-07-57", "", "", "MINERAL WATER", "AFTHAB", 140, 140, 0, "", "Paid", ""])
+    # Brand new standalone expense with Order No. match in Item Details + leading space + decimal paise
+    ws.append(["26/04/2026", " EX-BL-2026-04-15", "", "", "MARKETING EXPENCE", "AFTHAB", 1964.33, 1964.33, 0, "", "Paid", ""])
+    # Salary row sharing invoice no
+    ws.append(["30/09/2026", "EX-BL-2026-09-36", "", "", "salary", "NOT PAID", 7401, 7401, 0, "", "Paid", ""])  # dup of DB
+
+    items_ws = wb.create_sheet("Item Details")
+    items_ws.append(["Date", "Order No.", "Party Name", "Category Name", "Item Name", "Description", "Quantity", "UnitPrice", "Tax Percent", "Tax", "Amount"])
+    items_ws.append([])
+    items_ws.append(["26/07/2026", "EX-BL-2026-07-57", "", "AD PAYMENT", "AD PAYMENT FOR BRANDLUMEO", "", 1, 500, 0, 0, 500])
+    items_ws.append(["28/07/2026", "EX-BL-2026-07-57", "", "MINERAL WATER", "BOUGHT WATER", "MINERAL WATER", 2, 70, 0, 0, 140])
+    items_ws.append(["26/04/2026", "EX-BL-2026-04-15", "", "MARKETING EXPENCE", "PAID FOR AI CLAUDE SUBSCRIPTION", "", 1, 1964.33, 0, 0, 1964.33])
+    items_ws.append(["30/09/2026", "EX-BL-2026-09-36", "", "salary", "SALARY FOR SHAMIL", "", 1, 7401, 0, 0, 7401])
+
+    buf = io.BytesIO()
+    wb.save(buf)
+    return SimpleUploadedFile("ExpenseReport.xlsx", buf.getvalue(), content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+
+
+def test_standalone_expense_report_and_cross_file_dedup(db):
+    root = User.objects.create_superuser(email="root2@lumeo.test", username="root2", password="Passw0rd!x")
+    bl = Company.objects.create(name="BRANDLUMEO MARKETING LLP", slug="brandlumeo-exp", currency="INR", status="active")
+    afthab = User.objects.create_user(email="afthab2@bl.test", username="afthab2", first_name="Afthab", password="Passw0rd!x", company=bl, role="staff")
+
+    sa = APIClient()
+    sa.force_authenticate(user=root)
+
+    # First batch from Custom Report
+    res1 = sa.post(f"/api/v1/saas/tenants/{bl.id}/data-import/", {"mode": "commit", "files": [_build_custom_workbook()]})
+    assert res1.status_code == 201
+    assert res1.data["imported"]["expenses"] == 4
+
+    # Second batch from standalone Expense Report (uses Invoice No + Order No. in Item Details)
+    prev2 = sa.post(f"/api/v1/saas/tenants/{bl.id}/data-import/", {"mode": "preview", "files": [_build_standalone_expense_workbook()]})
+    assert prev2.status_code == 200, prev2.data
+    assert prev2.data["summary"]["expenses_to_import"] == 2  # 28/07 recycled ref + 26/04 subscription
+    assert prev2.data["summary"]["duplicates_skipped"] == 2  # 26/07 + 30/09 already in DB
+
+    res2 = sa.post(f"/api/v1/saas/tenants/{bl.id}/data-import/", {"mode": "commit", "files": [_build_standalone_expense_workbook()]})
+    assert res2.status_code == 201, res2.data
+    assert res2.data["imported"]["expenses"] == 2
+
+    water = ExpenseClaim.objects.get(company=bl, expense_date=date(2026, 7, 28), user=afthab)
+    assert water.title == "BOUGHT WATER"
+    assert water.amount == Decimal("140.00")
+    assert water.external_ref == "EX-BL-2026-07-57#3"  # #1 & #2 already used by 26/07 and 27/07
+
+    claude = ExpenseClaim.objects.get(company=bl, external_ref="EX-BL-2026-04-15")
+    assert claude.title == "PAID FOR AI CLAUDE SUBSCRIPTION"
+    assert claude.amount == Decimal("1964.33")
+
+
