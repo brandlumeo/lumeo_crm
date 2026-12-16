@@ -14,7 +14,7 @@ import {
   FileText, Plus, Search, Loader2, Copy, Check, ExternalLink, Download, 
   Trash2, Edit2, Eye, Sparkles, Building2, User, Calendar, Clock, 
   Layers, DollarSign, ShieldAlert, CheckCircle2, ChevronRight, X,
-  ChevronDown, BookmarkPlus, Star, Truck
+  ChevronDown, BookmarkPlus, Star, Truck, Wallet, Send
 } from "lucide-react";
 import { EmptyState } from "@/components/empty-state";
 import { SkeletonTable } from "@/components/skeleton-table";
@@ -153,6 +153,7 @@ function QuotesPageContent() {
   const [deleteQuoteId, setDeleteQuoteId] = useState<number | null>(null);
   const [copiedLink, setCopiedLink] = useState<string | null>(null);
   const [pdfLoadingId, setPdfLoadingId] = useState<number | null>(null);
+  const [statusFilter, setStatusFilter] = useState<"all" | "draft" | "sent" | "accepted" | "declined" | "expired">("all");
   const [searchQuery, setSearchQuery] = useState("");
 
   const quotes = data?.results || [];
@@ -544,36 +545,72 @@ function QuotesPageContent() {
     setTimeout(() => setCopiedLink(null), 2000);
   };
 
-  // Filter quotes
-  const filteredQuotes = useMemo(() => {
-    if (!searchQuery.trim()) return quotes;
-    const q = searchQuery.toLowerCase();
-    return quotes.filter((item: any) => 
-      (item.title && item.title.toLowerCase().includes(q)) ||
-      (item.quote_number && item.quote_number.toLowerCase().includes(q)) ||
-      (item.client_name && item.client_name.toLowerCase().includes(q)) ||
-      (item.lead_details?.name && item.lead_details.name.toLowerCase().includes(q)) ||
-      (item.customer_details?.name && item.customer_details.name.toLowerCase().includes(q))
-    );
-  }, [quotes, searchQuery]);
+  const { kpis, counts, filteredQuotes } = useMemo(() => {
+    let totalQuoted = 0;
+    let totalAccepted = 0;
+    let totalSent = 0;
+    let totalDraft = 0;
+    const statusCounts = {
+      all: quotes.length,
+      draft: 0,
+      sent: 0,
+      accepted: 0,
+      declined: 0,
+      expired: 0,
+    };
+
+    for (const item of quotes) {
+      const amt = parseFloat(item.total || "0") || 0;
+      totalQuoted += amt;
+      const st = (item.status || "draft") as keyof typeof statusCounts;
+      if (st in statusCounts) {
+        statusCounts[st] += 1;
+      }
+      if (st === "accepted") totalAccepted += amt;
+      else if (st === "sent") totalSent += amt;
+      else if (st === "draft") totalDraft += amt;
+    }
+
+    const decided = statusCounts.accepted + statusCounts.declined;
+    const winRate = decided > 0
+      ? Math.round((statusCounts.accepted / decided) * 100)
+      : statusCounts.all > 0
+      ? Math.round((statusCounts.accepted / statusCounts.all) * 100)
+      : 0;
+
+    const q = searchQuery.trim().toLowerCase();
+    const filtered = quotes.filter((item: any) => {
+      if (statusFilter !== "all" && item.status !== statusFilter) return false;
+      if (!q) return true;
+      return (
+        (item.title && item.title.toLowerCase().includes(q)) ||
+        (item.quote_number && item.quote_number.toLowerCase().includes(q)) ||
+        (item.client_name && item.client_name.toLowerCase().includes(q)) ||
+        (item.lead_details?.name && item.lead_details.name.toLowerCase().includes(q)) ||
+        (item.customer_details?.name && item.customer_details.name.toLowerCase().includes(q))
+      );
+    });
+
+    return {
+      kpis: { totalQuoted, totalAccepted, totalSent, totalDraft, winRate },
+      counts: statusCounts,
+      filteredQuotes: filtered,
+    };
+  }, [quotes, searchQuery, statusFilter]);
 
   return (
     <>
-      <div className="p-4 sm:p-6 md:p-8 w-full min-w-0 max-w-7xl mx-auto space-y-6 sm:space-y-8 animate-fade-in">
+      <div className="p-4 sm:p-6 md:p-8 w-full min-w-0 max-w-[1400px] mx-auto space-y-6 animate-fade-in">
         {/* Page Header */}
         <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-          <div>
-            <div className="flex items-center gap-2">
-              <span className="text-xs uppercase font-bold tracking-wider text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">
-                Agency Statement of Work (SOW)
-              </span>
-            </div>
-            <h1 className="text-2xl font-bold text-ink mt-1">Quotations &amp; Proposals</h1>
-            <p className="text-muted text-sm mt-0.5">
-              Draft executive multi-page proposals, link with leads or clients, and render verified 2-page quotation PDFs.
+          <div className="min-w-0">
+            <h1 className="text-2xl font-semibold text-ink">Quotations &amp; Proposals</h1>
+            <p className="text-muted text-sm mt-1">
+              Draft statements of work, share e-signature links, and export executive proposal PDFs.
             </p>
           </div>
-          <button 
+          <button
+            type="button"
             onClick={() => {
               resetForm();
               const defaultTpl = templates.find((t) => t.is_default);
@@ -584,183 +621,444 @@ function QuotesPageContent() {
               }
               setIsModalOpen(true);
             }}
-            className="flex items-center justify-center gap-2 px-4 py-2.5 bg-[#55B334] hover:bg-[#499e2b] text-white font-medium rounded-lg shadow-sm transition-all shrink-0 w-full sm:w-auto"
+            className="bg-ink text-paper px-4 py-2 rounded-lg text-sm font-medium hover:opacity-90 transition-opacity flex items-center justify-center gap-2 shadow-sm w-full sm:w-auto shrink-0"
           >
             <Plus className="w-4 h-4" />
-            New Quotation SOW
+            New Quotation
           </button>
         </div>
 
-        {/* Filter & Search Bar */}
-        <div className="bg-bone border border-line rounded-xl overflow-hidden shadow-sm">
-          <div className="p-4 border-b border-line flex flex-col sm:flex-row items-center justify-between gap-3 bg-bone-2">
-            <div className="relative w-full sm:max-w-md">
+        {/* ── Summary KPI Cards ──────────────────────────────────────────────── */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3.5 w-full min-w-0">
+          <button
+            type="button"
+            onClick={() => setStatusFilter("all")}
+            className={`text-left p-4 sm:p-5 rounded-xl border transition-all bg-paper shadow-2xs min-w-0 flex items-center gap-3.5 cursor-pointer ${
+              statusFilter === "all" ? "border-ink/40 ring-1 ring-ink/10" : "border-line hover:border-ink/30"
+            }`}
+          >
+            <div className="w-10 h-10 rounded-lg bg-bone border border-line flex items-center justify-center shrink-0">
+              <Wallet className="w-5 h-5 text-ink" />
+            </div>
+            <div className="min-w-0">
+              <div className="text-[11px] font-semibold uppercase tracking-wider text-muted">Total Quoted</div>
+              <div className="text-xl font-bold text-ink tabular-nums truncate mt-0.5">
+                {formatCurrency(kpis.totalQuoted, baseCurrency)}
+              </div>
+              <div className="text-[11px] text-muted mt-0.5">{counts.all} total quotations</div>
+            </div>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setStatusFilter("accepted")}
+            className={`text-left p-4 sm:p-5 rounded-xl border transition-all bg-paper shadow-2xs min-w-0 flex items-center gap-3.5 cursor-pointer ${
+              statusFilter === "accepted" ? "border-emerald-500 ring-1 ring-emerald-500/20" : "border-line hover:border-emerald-300"
+            }`}
+          >
+            <div className="w-10 h-10 rounded-lg bg-emerald-50 border border-emerald-200 flex items-center justify-center shrink-0">
+              <CheckCircle2 className="w-5 h-5 text-emerald-700" />
+            </div>
+            <div className="min-w-0">
+              <div className="text-[11px] font-semibold uppercase tracking-wider text-emerald-700">Accepted</div>
+              <div className="text-xl font-bold text-emerald-700 tabular-nums truncate mt-0.5">
+                {formatCurrency(kpis.totalAccepted, baseCurrency)}
+              </div>
+              <div className="text-[11px] text-muted mt-0.5">{kpis.winRate}% acceptance • {counts.accepted} won</div>
+            </div>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setStatusFilter("sent")}
+            className={`text-left p-4 sm:p-5 rounded-xl border transition-all bg-paper shadow-2xs min-w-0 flex items-center gap-3.5 cursor-pointer ${
+              statusFilter === "sent" ? "border-sky-500 ring-1 ring-sky-500/20" : "border-line hover:border-sky-300"
+            }`}
+          >
+            <div className="w-10 h-10 rounded-lg bg-sky-50 border border-sky-200 flex items-center justify-center shrink-0">
+              <Send className="w-5 h-5 text-sky-700" />
+            </div>
+            <div className="min-w-0">
+              <div className="text-[11px] font-semibold uppercase tracking-wider text-sky-700">Sent / Open</div>
+              <div className="text-xl font-bold text-sky-700 tabular-nums truncate mt-0.5">
+                {formatCurrency(kpis.totalSent, baseCurrency)}
+              </div>
+              <div className="text-[11px] text-muted mt-0.5">{counts.sent} awaiting approval</div>
+            </div>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setStatusFilter("draft")}
+            className={`text-left p-4 sm:p-5 rounded-xl border transition-all bg-paper shadow-2xs min-w-0 flex items-center gap-3.5 cursor-pointer ${
+              statusFilter === "draft" ? "border-amber-500 ring-1 ring-amber-500/20" : "border-line hover:border-amber-300"
+            }`}
+          >
+            <div className="w-10 h-10 rounded-lg bg-amber-50 border border-amber-200 flex items-center justify-center shrink-0">
+              <Clock className="w-5 h-5 text-amber-700" />
+            </div>
+            <div className="min-w-0">
+              <div className="text-[11px] font-semibold uppercase tracking-wider text-amber-700">Drafts</div>
+              <div className="text-xl font-bold text-amber-700 tabular-nums truncate mt-0.5">
+                {formatCurrency(kpis.totalDraft, baseCurrency)}
+              </div>
+              <div className="text-[11px] text-muted mt-0.5">
+                {counts.draft} drafts • {counts.declined + counts.expired} closed
+              </div>
+            </div>
+          </button>
+        </div>
+
+        {/* ── Filter Tabs, Search & Table ─────────────────────────────────────── */}
+        <div className="bg-paper border border-line rounded-xl overflow-hidden shadow-sm w-full min-w-0">
+          <div className="p-4 border-b border-line flex flex-col lg:flex-row lg:items-center justify-between gap-3 bg-bone-2">
+            <div className="flex items-center gap-1.5 flex-wrap">
+              {(
+                [
+                  { id: "all", label: "All", count: counts.all },
+                  { id: "draft", label: "Draft", count: counts.draft },
+                  { id: "sent", label: "Sent", count: counts.sent },
+                  { id: "accepted", label: "Accepted", count: counts.accepted },
+                  { id: "declined", label: "Declined", count: counts.declined },
+                  { id: "expired", label: "Expired", count: counts.expired },
+                ] as const
+              ).map((tab) => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setStatusFilter(tab.id)}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors flex items-center gap-1.5 cursor-pointer ${
+                    statusFilter === tab.id
+                      ? "bg-ink text-paper shadow-2xs"
+                      : "bg-paper text-muted hover:text-ink border border-line"
+                  }`}
+                >
+                  <span>{tab.label}</span>
+                  <span
+                    className={`text-[10px] px-1.5 py-0.2 rounded-full ${
+                      statusFilter === tab.id ? "bg-paper/20 text-paper" : "bg-bone-2 text-ink"
+                    }`}
+                  >
+                    {tab.count}
+                  </span>
+                </button>
+              ))}
+            </div>
+
+            <div className="relative w-full lg:w-72 shrink-0">
               <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
               <input
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search by quote #, title, or client..."
-                className="w-full pl-9 pr-4 py-2 bg-bone border border-line rounded-md text-sm outline-none focus:border-ink transition-colors"
+                placeholder="Search quote #, title, or client..."
+                className="w-full pl-9 pr-8 py-2 bg-paper border border-line rounded-lg text-xs outline-none focus:border-ink transition-colors"
               />
-            </div>
-            <div className="text-xs text-muted font-medium">
-              Showing {filteredQuotes.length} of {quotes.length} quotations
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery("")}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted hover:text-ink"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
             </div>
           </div>
 
           {isLoading ? (
-            <SkeletonTable columns={6} rows={6} />
+            <div className="p-12 flex justify-center">
+              <Loader2 className="w-6 h-6 animate-spin text-muted" />
+            </div>
           ) : filteredQuotes.length === 0 ? (
             <EmptyState
               icon={FileText}
-              title="No quotations found"
-              description="Create a statement of work proposal for your leads or clients to send executive quotations."
+              title={quotes.length === 0 ? "No quotations found" : "No matching quotations"}
+              description={
+                quotes.length === 0
+                  ? "Create a statement of work proposal for your leads or clients to send executive quotations."
+                  : "Try clearing the search query or switching status filter tabs."
+              }
             />
           ) : (
-            <div className="overflow-x-auto max-h-[calc(100vh-280px)] custom-scrollbar">
-              <table className="w-full text-left text-sm whitespace-nowrap relative">
-                <thead className="sticky top-0 z-10 text-muted bg-bone/90 backdrop-blur-md shadow-[0_1px_0_0_var(--color-line)]">
-                  <tr>
-                    <th className="px-5 py-3 font-semibold text-xs uppercase tracking-wider">Quote # &amp; Title</th>
-                    <th className="px-5 py-3 font-semibold text-xs uppercase tracking-wider">Prepared For</th>
-                    <th className="px-5 py-3 font-semibold text-xs uppercase tracking-wider">Duration</th>
-                    <th className="px-5 py-3 font-semibold text-xs uppercase tracking-wider">Status</th>
-                    <th className="px-5 py-3 font-semibold text-xs uppercase tracking-wider text-right">Investment Total</th>
-                    <th className="px-5 py-3 font-semibold text-xs uppercase tracking-wider text-right">Actions</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-line">
-                  {filteredQuotes.map((quote: any) => {
-                    const clientDisp = quote.client_name || quote.lead_details?.name || quote.customer_details?.name || quote.deal_details?.title || "—";
-                    const isLeadSource = !!quote.lead;
-                    
-                    return (
-                      <tr key={quote.id} className="hover:bg-bone-2/60 transition-colors">
-                        <td className="px-5 py-3.5">
-                          <div className="font-semibold text-ink flex items-center gap-1.5">
-                            {quote.title || "Untitled Quote"}
-                          </div>
-                          <div className="text-xs font-mono text-muted mt-0.5">{quote.quote_number}</div>
-                        </td>
-                        <td className="px-5 py-3.5">
-                          <div className="font-medium text-ink flex items-center gap-1.5">
-                            {isLeadSource ? (
-                              <span className="text-[10px] uppercase font-bold px-1.5 py-0.2 bg-blue-50 text-blue-700 rounded border border-blue-200">LEAD</span>
-                            ) : (
-                              <span className="text-[10px] uppercase font-bold px-1.5 py-0.2 bg-purple-50 text-purple-700 rounded border border-purple-200">CLIENT</span>
+            <>
+              {/* Desktop Table */}
+              <div className="hidden md:block overflow-x-auto">
+                <table className="w-full text-left border-collapse">
+                  <thead>
+                    <tr className="border-b border-line text-[11px] font-semibold uppercase tracking-wider text-muted bg-bone-2/70">
+                      <th className="py-3 px-4">Quote</th>
+                      <th className="py-3 px-3">Prepared For</th>
+                      <th className="py-3 px-3">Status</th>
+                      <th className="py-3 px-3 text-right">Total</th>
+                      <th className="py-3 px-4 text-right">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-line text-sm">
+                    {filteredQuotes.map((quote: any) => {
+                      const clientDisp =
+                        quote.client_name ||
+                        quote.lead_details?.name ||
+                        quote.customer_details?.name ||
+                        quote.deal_details?.title ||
+                        "—";
+                      const clientSub =
+                        quote.client_address ||
+                        quote.client_phone ||
+                        quote.customer_details?.email ||
+                        "";
+                      const isLeadSource = !!quote.lead;
+
+                      return (
+                        <tr key={quote.id} className="hover:bg-bone-2/60 transition-colors">
+                          <td className="py-3 px-4 max-w-[260px]">
+                            <div className="font-mono font-semibold text-ink text-[13px] truncate">
+                              {quote.quote_number}
+                            </div>
+                            <div className="text-xs text-muted truncate mt-0.5">
+                              {quote.title || "Untitled Quote"} · {quote.duration || "1 Month"}
+                            </div>
+                          </td>
+                          <td className="py-3 px-3 max-w-[230px]">
+                            <div className="flex items-center gap-1.5 min-w-0">
+                              <span className="text-[10px] uppercase font-semibold px-1.5 py-0.5 rounded bg-bone-2 text-muted border border-line shrink-0">
+                                {isLeadSource ? "Lead" : "Client"}
+                              </span>
+                              <span className="font-medium text-ink truncate" title={clientDisp}>
+                                {clientDisp}
+                              </span>
+                            </div>
+                            {clientSub && (
+                              <div className="text-xs text-muted truncate mt-0.5" title={clientSub}>
+                                {clientSub}
+                              </div>
                             )}
-                            <span className="truncate max-w-[180px]">{clientDisp}</span>
+                          </td>
+                          <td className="py-3 px-3 whitespace-nowrap">
+                            <select
+                              value={quote.status}
+                              onChange={(e) =>
+                                updateMutation.mutate({ id: quote.id, payload: { status: e.target.value } })
+                              }
+                              className={`px-2.5 py-1 rounded-full text-xs font-medium capitalize outline-none transition-colors border cursor-pointer ${
+                                quote.status === "accepted"
+                                  ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                                  : quote.status === "sent"
+                                  ? "bg-sky-50 text-sky-700 border-sky-200"
+                                  : quote.status === "declined"
+                                  ? "bg-rose-50 text-rose-700 border-rose-200"
+                                  : quote.status === "expired"
+                                  ? "bg-amber-50 text-amber-700 border-amber-200"
+                                  : "bg-bone text-ink border-line"
+                              }`}
+                            >
+                              <option value="draft">Draft</option>
+                              <option value="sent">Sent</option>
+                              <option value="accepted">Accepted</option>
+                              <option value="declined">Declined</option>
+                              <option value="expired">Expired</option>
+                            </select>
+                          </td>
+                          <td className="py-3 px-3 font-semibold text-ink text-right whitespace-nowrap tabular-nums">
+                            {formatCurrency(parseFloat(quote.total || "0"), baseCurrency)}
+                          </td>
+                          <td className="py-3 px-4 text-right whitespace-nowrap">
+                            <div className="flex items-center justify-end gap-1">
+                              <button
+                                type="button"
+                                onClick={() => handleOpenPdf(quote.id)}
+                                disabled={pdfLoadingId === quote.id}
+                                className="p-1.5 text-ink hover:bg-bone-2 rounded-md transition-colors border border-line"
+                                title="Preview 2-page PDF"
+                              >
+                                {pdfLoadingId === quote.id ? (
+                                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                ) : (
+                                  <Eye className="w-3.5 h-3.5" />
+                                )}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleDownloadPdf(quote.id, quote.quote_number)}
+                                disabled={pdfLoadingId === quote.id}
+                                className="p-1.5 text-ink hover:bg-bone-2 rounded-md transition-colors border border-line"
+                                title="Download PDF"
+                              >
+                                <Download className="w-3.5 h-3.5" />
+                              </button>
+                              <ShareButton docType="quote" docId={quote.id} className="p-1.5" />
+                              <Link
+                                href={`/delivery-notes?source=quote&id=${quote.id}`}
+                                className="p-1.5 text-ink hover:bg-bone-2 rounded-md transition-colors border border-line"
+                                title="Create Delivery Note"
+                              >
+                                <Truck className="w-3.5 h-3.5" />
+                              </Link>
+                              <button
+                                type="button"
+                                onClick={() => handleEditClick(quote)}
+                                className="p-1.5 text-ink hover:bg-bone-2 rounded-md transition-colors border border-line"
+                                title="Edit Quote"
+                              >
+                                <Edit2 className="w-3.5 h-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => copyToClipboard(quote.public_token)}
+                                className="p-1.5 text-ink hover:bg-bone-2 rounded-md transition-colors border border-line"
+                                title="Copy E-Signature Link"
+                              >
+                                {copiedLink === quote.public_token ? (
+                                  <Check className="w-3.5 h-3.5 text-emerald-600" />
+                                ) : (
+                                  <Copy className="w-3.5 h-3.5" />
+                                )}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  if (confirm("Are you sure you want to delete this quotation?")) {
+                                    deleteMutation.mutate(quote.id);
+                                  }
+                                }}
+                                className="p-1.5 text-rose-600 hover:bg-rose-50 rounded-md transition-colors border border-line"
+                                title="Delete Quote"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+
+              {/* Mobile Stacked Cards */}
+              <div className="md:hidden divide-y divide-line">
+                {filteredQuotes.map((quote: any) => {
+                  const clientDisp =
+                    quote.client_name ||
+                    quote.lead_details?.name ||
+                    quote.customer_details?.name ||
+                    quote.deal_details?.title ||
+                    "—";
+                  const isLeadSource = !!quote.lead;
+
+                  return (
+                    <div key={quote.id} className="p-4 space-y-3 bg-paper">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="font-mono font-semibold text-sm text-ink truncate">
+                            {quote.quote_number}
                           </div>
-                          <div className="text-xs text-muted truncate max-w-[200px]">
-                            {quote.client_address || quote.client_phone || quote.customer_details?.email || ""}
+                          <div className="text-xs text-muted truncate mt-0.5">
+                            {quote.title || "Untitled Quote"} · {quote.duration || "1 Month"}
                           </div>
-                        </td>
-                        <td className="px-5 py-3.5 text-xs text-muted">
-                          {quote.duration || "1 Month"}
-                        </td>
-                        <td className="px-5 py-3.5">
-                          <select
-                            value={quote.status}
-                            onChange={(e) => updateMutation.mutate({ id: quote.id, payload: { status: e.target.value } })}
-                            className={`px-2.5 py-1 rounded-full text-xs font-semibold capitalize outline-none transition-colors border cursor-pointer ${
-                              quote.status === 'accepted' ? 'bg-emerald-100 text-emerald-800 border-emerald-300' :
-                              quote.status === 'sent' ? 'bg-blue-100 text-blue-800 border-blue-300' :
-                              quote.status === 'declined' ? 'bg-red-100 text-red-800 border-red-300' :
-                              quote.status === 'expired' ? 'bg-amber-100 text-amber-800 border-amber-300' :
-                              'bg-slate-100 text-slate-800 border-slate-300'
-                            }`}
-                          >
-                            <option value="draft">Draft</option>
-                            <option value="sent">Sent</option>
-                            <option value="accepted">Accepted</option>
-                            <option value="declined">Declined</option>
-                            <option value="expired">Expired</option>
-                          </select>
-                        </td>
-                        <td className="px-5 py-3.5 font-bold text-ink text-right">
-                          {/* Display only: every quote is shown in the Settings currency; the saved quote is unchanged. */}
+                        </div>
+                        <div className="font-bold text-sm text-ink tabular-nums shrink-0">
                           {formatCurrency(parseFloat(quote.total || "0"), baseCurrency)}
-                        </td>
-                        <td className="px-5 py-3.5 text-right">
-                          <div className="flex items-center justify-end gap-1.5">
-                            {/* View PDF Button (Opens 2-page Statement of Work in new tab) */}
-                            <button
-                              onClick={() => handleOpenPdf(quote.id)}
-                              disabled={pdfLoadingId === quote.id}
-                              className="px-2.5 py-1.5 text-xs font-medium bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 rounded-md transition-colors flex items-center gap-1"
-                              title="View 2-Page Executive SOW PDF in new tab"
-                            >
-                              {pdfLoadingId === quote.id ? (
-                                <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                              ) : (
-                                <Eye className="w-3.5 h-3.5" />
-                              )}
-                              View PDF
-                            </button>
+                        </div>
+                      </div>
 
-                            <ShareButton docType="quote" docId={quote.id} className="p-1.5" />
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          <span className="text-[10px] uppercase font-semibold px-1.5 py-0.5 rounded bg-bone-2 text-muted border border-line shrink-0">
+                            {isLeadSource ? "Lead" : "Client"}
+                          </span>
+                          <span className="text-xs font-medium text-ink truncate">{clientDisp}</span>
+                        </div>
+                        <select
+                          value={quote.status}
+                          onChange={(e) =>
+                            updateMutation.mutate({ id: quote.id, payload: { status: e.target.value } })
+                          }
+                          className={`px-2 py-0.5 rounded-full text-[11px] font-medium capitalize border cursor-pointer shrink-0 ${
+                            quote.status === "accepted"
+                              ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                              : quote.status === "sent"
+                              ? "bg-sky-50 text-sky-700 border-sky-200"
+                              : quote.status === "declined"
+                              ? "bg-rose-50 text-rose-700 border-rose-200"
+                              : quote.status === "expired"
+                              ? "bg-amber-50 text-amber-700 border-amber-200"
+                              : "bg-bone text-ink border-line"
+                          }`}
+                        >
+                          <option value="draft">Draft</option>
+                          <option value="sent">Sent</option>
+                          <option value="accepted">Accepted</option>
+                          <option value="declined">Declined</option>
+                          <option value="expired">Expired</option>
+                        </select>
+                      </div>
 
-                            <Link
-                              href={`/delivery-notes?source=quote&id=${quote.id}`}
-                              className="p-1.5 text-ink hover:bg-bone-2 rounded-md transition-colors border border-line"
-                              title="Create Delivery Note"
-                            >
-                              <Truck className="w-4 h-4" />
-                            </Link>
-
-                            {/* Download PDF Button */}
-                            <button
-                              onClick={() => handleDownloadPdf(quote.id, quote.quote_number)}
-                              disabled={pdfLoadingId === quote.id}
-                              className="p-1.5 text-ink hover:bg-bone-2 rounded-md transition-colors border border-line"
-                              title="Download PDF"
-                            >
-                              <Download className="w-4 h-4" />
-                            </button>
-
-                            {/* Edit Button */}
-                            <button
-                              onClick={() => handleEditClick(quote)}
-                              className="p-1.5 text-ink hover:bg-bone-2 rounded-md transition-colors border border-line"
-                              title="Edit Quote"
-                            >
-                              <Edit2 className="w-4 h-4" />
-                            </button>
-
-                            {/* Copy Public Link */}
-                            <button
-                              onClick={() => copyToClipboard(quote.public_token)}
-                              className="p-1.5 text-ink hover:bg-bone-2 rounded-md transition-colors border border-line"
-                              title="Copy E-Signature Link"
-                            >
-                              {copiedLink === quote.public_token ? (
-                                <Check className="w-4 h-4 text-emerald-600" />
-                              ) : (
-                                <Copy className="w-4 h-4" />
-                              )}
-                            </button>
-
-                            {/* Delete Button */}
-                            <button
-                              onClick={() => {
-                                if (confirm("Are you sure you want to delete this quotation?")) {
-                                  deleteMutation.mutate(quote.id);
-                                }
-                              }}
-                              className="p-1.5 text-red-600 hover:bg-red-50 rounded-md transition-colors border border-line"
-                              title="Delete Quote"
-                            >
-                              <Trash2 className="w-4 h-4" />
-                            </button>
-                          </div>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
+                      <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                        <button
+                          type="button"
+                          onClick={() => handleOpenPdf(quote.id)}
+                          disabled={pdfLoadingId === quote.id}
+                          className="px-2.5 py-1 text-xs font-medium text-ink bg-bone border border-line rounded-md flex items-center gap-1"
+                        >
+                          <Eye className="w-3.5 h-3.5" />
+                          PDF
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDownloadPdf(quote.id, quote.quote_number)}
+                          disabled={pdfLoadingId === quote.id}
+                          className="p-1.5 text-ink border border-line rounded-md"
+                          title="Download PDF"
+                        >
+                          <Download className="w-3.5 h-3.5" />
+                        </button>
+                        <ShareButton docType="quote" docId={quote.id} className="p-1.5" />
+                        <Link
+                          href={`/delivery-notes?source=quote&id=${quote.id}`}
+                          className="p-1.5 text-ink border border-line rounded-md"
+                          title="Create Delivery Note"
+                        >
+                          <Truck className="w-3.5 h-3.5" />
+                        </Link>
+                        <button
+                          type="button"
+                          onClick={() => handleEditClick(quote)}
+                          className="p-1.5 text-ink border border-line rounded-md"
+                          title="Edit"
+                        >
+                          <Edit2 className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => copyToClipboard(quote.public_token)}
+                          className="p-1.5 text-ink border border-line rounded-md"
+                          title="Copy link"
+                        >
+                          {copiedLink === quote.public_token ? (
+                            <Check className="w-3.5 h-3.5 text-emerald-600" />
+                          ) : (
+                            <Copy className="w-3.5 h-3.5" />
+                          )}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (confirm("Are you sure you want to delete this quotation?")) {
+                              deleteMutation.mutate(quote.id);
+                            }
+                          }}
+                          className="p-1.5 text-rose-600 border border-line rounded-md ml-auto"
+                          title="Delete"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </>
           )}
         </div>
       </div>
