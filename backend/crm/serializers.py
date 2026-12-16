@@ -3,6 +3,7 @@ from django.contrib.auth import get_user_model
 from rest_framework import serializers
 
 from companies.models import Company
+from companies.serializers import normalize_template_id, PublicInvoiceSettingsSerializer
 from .models import Customer, Deal, Lead, Note, Task, Activity, Attachment, Product, Quote, QuoteLineItem, QuoteTemplate, Invoice, InvoiceLineItem, InvoicePayment, CustomFieldDefinition, WorkflowRule, WorkflowSequence, WorkflowStep, WorkflowRun, SMTPConfig, EmailTemplate, WebhookSubscription, WebhookDeliveryLog, EmailAccount, EmailMessage, CalendarAccount, BookingLink, Campaign, Ticket, TicketComment, Order, OrderItem, DeliveryNote, DeliveryNoteItem, Event, Notice, ServiceCategory, Project, Timesheet, Vendor, PurchaseOrder, PurchaseOrderItem, Bill, BillItem, BillPayment, WhatsAppMessage, Income
 
 
@@ -18,7 +19,8 @@ class CompanySummarySerializer(serializers.ModelSerializer):
             "company_email", "company_website",
             "invoice_template", "invoice_logo", "invoice_terms", "invoice_other_information",
             "show_client_name", "show_client_company_name", "show_client_email", "show_client_phone", "show_client_address",
-            "show_tax_number_on_invoice", "show_project_on_invoice", "show_status_on_invoice", "hsn_sac_code_show",
+            "show_tax_number_on_invoice", "show_sender_tax_number", "show_receiver_tax_number",
+            "show_project_on_invoice", "show_status_on_invoice", "hsn_sac_code_show", "show_hsn_sac_code",
             "show_tax_calculation_message", "authorised_signatory_signature", "show_authorised_signatory",
             "invoice_language", "invoice_prefix", "quote_prefix", "default_tax_rate",
             "address_line1", "address_line2", "city", "state", "postal_code", "country",
@@ -35,9 +37,12 @@ class CompanySummarySerializer(serializers.ModelSerializer):
     show_client_phone = serializers.SerializerMethodField()
     show_client_address = serializers.SerializerMethodField()
     show_tax_number_on_invoice = serializers.SerializerMethodField()
+    show_sender_tax_number = serializers.SerializerMethodField()
+    show_receiver_tax_number = serializers.SerializerMethodField()
     show_project_on_invoice = serializers.SerializerMethodField()
     show_status_on_invoice = serializers.SerializerMethodField()
     hsn_sac_code_show = serializers.SerializerMethodField()
+    show_hsn_sac_code = serializers.SerializerMethodField()
     show_tax_calculation_message = serializers.SerializerMethodField()
     authorised_signatory_signature = serializers.SerializerMethodField()
     show_authorised_signatory = serializers.SerializerMethodField()
@@ -52,11 +57,12 @@ class CompanySummarySerializer(serializers.ModelSerializer):
         except Exception:
             settings = None
         if settings:
-            # Map field names if they changed
+            # Map legacy Company field names to canonical InvoiceSettings field names
             mapping = {
                 'invoice_template': 'template_id',
                 'invoice_language': 'language',
-                'show_tax_number_on_invoice': 'show_sender_tax_number'
+                'show_tax_number_on_invoice': 'show_sender_tax_number',
+                'hsn_sac_code_show': 'show_hsn_sac_code',
             }
             mapped_name = mapping.get(field_name, field_name)
             return getattr(settings, mapped_name, default)
@@ -78,7 +84,7 @@ class CompanySummarySerializer(serializers.ModelSerializer):
             return request.build_absolute_uri(stored_url)
         return stored_url
 
-    def get_invoice_template(self, obj): return self._get_setting(obj, 'invoice_template', 'template1')
+    def get_invoice_template(self, obj): return normalize_template_id(self._get_setting(obj, 'invoice_template', 'template1'))
     def get_invoice_logo(self, obj): return self._build_absolute_url(self._get_setting(obj, 'invoice_logo'))
     def get_invoice_terms(self, obj): return self._get_setting(obj, 'invoice_terms')
     def get_invoice_other_information(self, obj): return self._get_setting(obj, 'invoice_other_information')
@@ -88,9 +94,12 @@ class CompanySummarySerializer(serializers.ModelSerializer):
     def get_show_client_phone(self, obj): return self._get_setting(obj, 'show_client_phone', True)
     def get_show_client_address(self, obj): return self._get_setting(obj, 'show_client_address', True)
     def get_show_tax_number_on_invoice(self, obj): return self._get_setting(obj, 'show_tax_number_on_invoice', False)
+    def get_show_sender_tax_number(self, obj): return self._get_setting(obj, 'show_sender_tax_number', False)
+    def get_show_receiver_tax_number(self, obj): return self._get_setting(obj, 'show_receiver_tax_number', False)
     def get_show_project_on_invoice(self, obj): return self._get_setting(obj, 'show_project_on_invoice', True)
     def get_show_status_on_invoice(self, obj): return self._get_setting(obj, 'show_status_on_invoice', True)
     def get_hsn_sac_code_show(self, obj): return self._get_setting(obj, 'hsn_sac_code_show', False)
+    def get_show_hsn_sac_code(self, obj): return self._get_setting(obj, 'show_hsn_sac_code', False)
     def get_show_tax_calculation_message(self, obj): return self._get_setting(obj, 'show_tax_calculation_message', False)
     def get_authorised_signatory_signature(self, obj): return self._build_absolute_url(self._get_setting(obj, 'authorised_signatory_signature'))
     def get_show_authorised_signatory(self, obj): return self._get_setting(obj, 'show_authorised_signatory', False)
@@ -1069,8 +1078,6 @@ class InvoicePaymentSerializer(serializers.ModelSerializer):
         return data
 
 
-from companies.serializers import PublicInvoiceSettingsSerializer
-
 class InvoiceSerializer(SalesTaxSerializerMixin, DocumentCurrencyMixin, CompanyScopedSerializer):
     invoice_number = serializers.CharField(max_length=50, required=False, allow_blank=True)
     items = InvoiceLineItemSerializer(many=True, required=False)
@@ -1258,6 +1265,144 @@ class InvoiceSerializer(SalesTaxSerializerMixin, DocumentCurrencyMixin, CompanyS
             send_invoice_email.delay(invoice.id)
             
         return invoice
+
+
+class PublicCompanySummarySerializer(serializers.ModelSerializer):
+    """Public-safe company header fields for client-facing invoice links."""
+
+    class Meta:
+        model = Company
+        fields = (
+            "id",
+            "name",
+            "slug",
+            "currency",
+            "company_email",
+            "company_website",
+            "address_line1",
+            "address_line2",
+            "city",
+            "state",
+            "postal_code",
+            "country",
+        )
+
+
+class PublicInvoicePaymentSerializer(serializers.ModelSerializer):
+    """Public-safe payment receipt rows (omits internal payment notes)."""
+
+    class Meta:
+        model = InvoicePayment
+        fields = ("id", "amount", "payment_date", "payment_method", "reference")
+
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        if data.get("payment_method") == "Check":
+            data["payment_method"] = "Cheque"
+        return data
+
+
+class PublicInvoiceSerializer(SalesTaxSerializerMixin, DocumentCurrencyMixin, serializers.ModelSerializer):
+    """Public invoice serializer that gates client/project/tax fields by settings and strips internal data."""
+
+    company = PublicCompanySummarySerializer(read_only=True)
+    items = InvoiceLineItemSerializer(many=True, read_only=True)
+    payments = PublicInvoicePaymentSerializer(many=True, read_only=True)
+    deal_details = serializers.SerializerMethodField()
+    customer_details = serializers.SerializerMethodField()
+    customer_tax_id = serializers.SerializerMethodField()
+    amount_paid = serializers.DecimalField(max_digits=12, decimal_places=2, read_only=True)
+    amount_due = serializers.DecimalField(max_digits=12, decimal_places=2, read_only=True)
+    settings = serializers.SerializerMethodField()
+    payment_methods = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Invoice
+        fields = (
+            "id",
+            "company",
+            "deal_details",
+            "customer_details",
+            "invoice_number",
+            "status",
+            "issue_date",
+            "due_date",
+            "notes",
+            "terms",
+            "currency",
+            "exchange_rate",
+            *SalesTaxSerializerMixin.SALES_TAX_FIELDS,
+            "subtotal",
+            "tax_amount",
+            "total",
+            "amount_paid",
+            "amount_due",
+            "items",
+            "payments",
+            "settings",
+            "payment_methods",
+            "public_token",
+            "signature_data",
+            "signed_at",
+            "signed_by_name",
+        )
+
+    def _invoice_settings(self, obj):
+        if not obj.company:
+            return None
+        try:
+            return obj.company.invoice_settings
+        except Exception:
+            return None
+
+    def _setting(self, obj, name, default=None):
+        s = self._invoice_settings(obj)
+        return getattr(s, name, default) if s is not None else default
+
+    def get_settings(self, obj):
+        s = self._invoice_settings(obj)
+        if not s:
+            return None
+        request = self.context.get("request")
+        data = PublicInvoiceSettingsSerializer(s, context={"request": request}).data
+        if not self._setting(obj, "show_sender_tax_number", False):
+            data["company_tax_id"] = ""
+        return data
+
+    def get_deal_details(self, obj):
+        if not self._setting(obj, "show_project_on_invoice", True) or not obj.deal:
+            return None
+        return {"id": obj.deal.id, "title": obj.deal.title}
+
+    def get_customer_details(self, obj):
+        cust = obj.customer
+        if not cust:
+            return None
+        custom_data = cust.custom_data or {}
+        payload = {"id": cust.id}
+        if self._setting(obj, "show_client_name", True):
+            payload["name"] = cust.name
+        if self._setting(obj, "show_client_company_name", True) and custom_data.get("company_name"):
+            payload["company_name"] = custom_data.get("company_name")
+        if self._setting(obj, "show_client_email", True):
+            payload["email"] = cust.email
+        if self._setting(obj, "show_client_phone", True):
+            payload["phone"] = cust.phone
+        if self._setting(obj, "show_client_address", True) and custom_data.get("address"):
+            payload["custom_data"] = {"address": custom_data.get("address")}
+        else:
+            payload["custom_data"] = {}
+        return payload
+
+    def get_customer_tax_id(self, obj):
+        if not self._setting(obj, "show_receiver_tax_number", False):
+            return ""
+        return getattr(obj, "customer_tax_id", "") or ""
+
+    def get_payment_methods(self, obj):
+        from companies.serializers import PaymentMethodSerializer
+        methods = obj.company.payment_methods.all()
+        return PaymentMethodSerializer(methods, many=True).data
 
 
 class CustomFieldDefinitionSerializer(CompanyScopedSerializer):

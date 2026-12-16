@@ -1233,8 +1233,12 @@ def generate_pdf_response(instance, doc_type="Invoice"):
     from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle, Image as RLImage
     from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
     from reportlab.lib import colors
+    from companies.serializers import normalize_template_id
+    import base64
     import io
+    import os
     import urllib.request
+    from django.conf import settings as django_settings
 
     buffer = io.BytesIO()
     doc = SimpleDocTemplate(buffer, pagesize=letter, rightMargin=40, leftMargin=40, topMargin=40, bottomMargin=40)
@@ -1249,32 +1253,60 @@ def generate_pdf_response(instance, doc_type="Invoice"):
             return getattr(settings, mapped_name or name)
         return default
 
-    template = get_setting("invoice_template", "template_id", "template1")
+    def _load_rl_image(src, width, height):
+        if not src:
+            return None
+        try:
+            raw = str(src).strip()
+            if raw.startswith("data:") and ";base64," in raw:
+                b64_part = raw.split(";base64,", 1)[1]
+                return RLImage(io.BytesIO(base64.b64decode(b64_part)), width=width, height=height, kind='proportional')
+            if raw.startswith("/media/") and getattr(django_settings, "MEDIA_ROOT", None):
+                rel = raw[len("/media/"):].lstrip("/\\")
+                local_path = os.path.join(str(django_settings.MEDIA_ROOT), rel)
+                if os.path.exists(local_path):
+                    return RLImage(local_path, width=width, height=height, kind='proportional')
+            if raw.startswith(("http://", "https://")):
+                req = urllib.request.Request(raw, headers={'User-Agent': 'Mozilla/5.0'})
+                img_data = io.BytesIO(urllib.request.urlopen(req, timeout=5).read())
+                return RLImage(img_data, width=width, height=height, kind='proportional')
+        except Exception:
+            return None
+        return None
+
+    template = normalize_template_id(get_setting("invoice_template", "template_id", "template1"))
+    accent_hex = (get_setting("template_accent_color", default="#2563EB") or "#2563EB").strip()
+    if not accent_hex.startswith("#"):
+        accent_hex = "#2563EB"
     
-    # Theme colors based on template
+    # Theme colors and layout cues based on template
     if template == "template1":  # Modern Blue
         primary_color = colors.HexColor("#2563EB")
         table_header_bg = colors.HexColor("#EFF6FF")
         title_align = 0
     elif template == "template2":  # Classic Minimal
         primary_color = colors.HexColor("#1A1714")
-        table_header_bg = colors.white
+        table_header_bg = colors.HexColor("#F9FAFB")
         title_align = 1 # Center
     elif template == "template3":  # Bold Accent
-        primary_color = colors.HexColor("#EF4444")
+        try:
+            primary_color = colors.HexColor(accent_hex)
+        except Exception:
+            primary_color = colors.HexColor("#EF4444")
         table_header_bg = colors.HexColor("#FEF2F2")
         title_align = 2 # Right
     elif template == "template4":  # Edge Sidebar (Dark header)
         primary_color = colors.HexColor("#1F2937")
         table_header_bg = colors.HexColor("#F3F4F6")
         title_align = 0
-    else:  # Clean Corporate
+    else:  # template5: Clean Corporate
         primary_color = colors.HexColor("#0F172A")
-        table_header_bg = colors.HexColor("#F8FAFC")
+        table_header_bg = colors.HexColor("#E2E8F0")
         title_align = 0
 
+    title_font = 'Times-Bold' if template == "template2" else 'Helvetica-Bold'
     title_style = ParagraphStyle(
-        'DocTitle', parent=styles['Heading1'], fontSize=16, leading=20, textColor=primary_color, alignment=0
+        'DocTitle', parent=styles['Heading1'], fontName=title_font, fontSize=16, leading=20, textColor=primary_color, alignment=title_align
     )
     
     meta_label_style = ParagraphStyle(
@@ -1287,17 +1319,17 @@ def generate_pdf_response(instance, doc_type="Invoice"):
     
     # Header Section
     doc_number = next((getattr(instance, f) for f in ('bill_number', 'po_number', 'quote_number', 'invoice_number', 'order_number') if getattr(instance, f, None)), '')
+    if not doc_number and doc_type == "Invoice":
+        inv_prefix = (get_setting("invoice_prefix", default="INV") or "INV").strip()
+        inv_sep = get_setting("invoice_separator", default="-")
+        if inv_sep is None:
+            inv_sep = "-"
+        inv_digits = int(get_setting("invoice_digits", default=5) or 5)
+        if inv_sep and inv_prefix.endswith(inv_sep):
+            inv_prefix = inv_prefix[:-len(inv_sep)]
+        doc_number = f"{inv_prefix}{inv_sep}{str(getattr(instance, 'id', 1)).zfill(inv_digits)}"
     
-    left_p = None
-    logo_url = get_setting("invoice_logo")
-    if logo_url:
-        try:
-            req = urllib.request.Request(logo_url, headers={'User-Agent': 'Mozilla/5.0'})
-            img_data = io.BytesIO(urllib.request.urlopen(req, timeout=5).read())
-            left_p = RLImage(img_data, width=140, height=50, kind='proportional')
-        except Exception:
-            pass
-    
+    left_p = _load_rl_image(get_setting("invoice_logo"), width=140, height=50)
     if not left_p:
         left_p = Paragraph(f"<b>{comp.name}</b>", title_style)
     
@@ -1306,13 +1338,13 @@ def generate_pdf_response(instance, doc_type="Invoice"):
     sales_taxed = bool(sales_regime in ("in_gst", "ae_vat") and ((getattr(instance, 'tax_amount', 0) or 0) > 0 or getattr(instance, 'reverse_charge', False)))
     title_text = "TAX INVOICE" if (doc_type == "Invoice" and sales_taxed) else doc_type.upper()
     meta_info = f"<font size=16 color='#111827'><b>{title_text}</b></font><br/>"
-    meta_info += f"<font size=10 color='#6B7280'>#{doc_number}</font><br/><br/>"
+    meta_info += f"<font size=10 color='#6B7280'>{_esc(str(doc_number))}</font><br/><br/>"
 
     if get_setting("show_status_on_invoice", default=True) and getattr(instance, 'status', None):
         meta_info += f"<font size=9 color='#6B7280'>Status:</font> <font size=9 color='#111827'><b>{str(instance.status).upper()}</b></font><br/>"
     
     if get_setting("show_project_on_invoice", default=True) and getattr(instance, 'deal', None):
-        meta_info += f"<font size=9 color='#6B7280'>Project/Deal:</font> <font size=9 color='#111827'>{instance.deal.title}</font><br/>"
+        meta_info += f"<font size=9 color='#6B7280'>Project/Deal:</font> <font size=9 color='#111827'>{_esc(instance.deal.title)}</font><br/>"
     
     # Add title for Quote
     if doc_type == "Quote" and getattr(instance, 'title', None):
@@ -1408,13 +1440,19 @@ def generate_pdf_response(instance, doc_type="Invoice"):
             cust_name = "<b>Vendor Record</b>"
     else:
         if customer_obj:
-            if get_setting("show_client_name", default=True): cust_name = f"<b>{getattr(customer_obj, 'name', '')}</b><br/>"
-            if get_setting("show_client_company_name", default=True) and hasattr(customer_obj, 'company'): cust_company = f"{customer_obj.company.name}<br/>"
-            if get_setting("show_client_email", default=True): cust_email = f"{getattr(customer_obj, 'email', '')}<br/>"
-            if get_setting("show_client_phone", default=True) and hasattr(customer_obj, 'phone'): cust_phone = f"{customer_obj.phone}<br/>"
-            if get_setting("show_client_address", default=True) and getattr(customer_obj, 'custom_data', {}).get('address'): cust_address = f"{customer_obj.custom_data.get('address')}<br/>"
-            client_tax_id = getattr(instance, 'customer_tax_id', '')
-            if client_tax_id:
+            cust_custom_data = getattr(customer_obj, 'custom_data', None) or {}
+            if get_setting("show_client_name", default=True):
+                cust_name = f"<b>{_esc(getattr(customer_obj, 'name', '') or '')}</b><br/>"
+            if get_setting("show_client_company_name", default=True) and cust_custom_data.get('company_name'):
+                cust_company = f"{_esc(str(cust_custom_data.get('company_name')))}<br/>"
+            if get_setting("show_client_email", default=True) and getattr(customer_obj, 'email', None):
+                cust_email = f"{_esc(str(customer_obj.email))}<br/>"
+            if get_setting("show_client_phone", default=True) and getattr(customer_obj, 'phone', None):
+                cust_phone = f"{_esc(str(customer_obj.phone))}<br/>"
+            if get_setting("show_client_address", default=True) and cust_custom_data.get('address'):
+                cust_address = f"{_esc(str(cust_custom_data.get('address')))}<br/>"
+            client_tax_id = (getattr(instance, 'customer_tax_id', '') or getattr(customer_obj, 'tax_id', '') or '').strip()
+            if client_tax_id and get_setting("show_receiver_tax_number", default=False):
                 client_tax_label = {"in_gst": "GSTIN", "ae_vat": "TRN"}.get(sales_regime, "Tax ID")
                 cust_address += f"{client_tax_label}: {_esc(client_tax_id)}<br/>"
         else:
@@ -1432,10 +1470,13 @@ def generate_pdf_response(instance, doc_type="Invoice"):
         sender_text += f"<br/>{', '.join(address_parts)}"
 
     _placeholder_ids = {"27aaaaa0000a1z5", "aaa-0000-llp", "gb123456789", "01234567"}
-    comp_tax = (comp.tax_id or "").strip()
-    if comp_tax and comp_tax.lower() not in _placeholder_ids and (get_setting("show_sender_tax_number", default=False) or sales_taxed):
+    comp_tax = (get_setting("company_tax_id", default="") or comp.tax_id or "").strip()
+    if comp_tax and comp_tax.lower() not in _placeholder_ids and get_setting("show_sender_tax_number", default=False):
         sender_label = comp.tax_id_label or {"in_gst": "GSTIN", "ae_vat": "TRN"}.get(sales_regime, "Tax ID")
         sender_text += f"<br/>{_esc(sender_label)}: {_esc(comp_tax)}"
+    comp_reg = (get_setting("company_registration_number", default="") or "").strip()
+    if comp_reg and comp_reg.lower() not in _placeholder_ids:
+        sender_text += f"<br/>Reg No: {_esc(comp_reg)}"
         
     if doc_type == "Bill":
         from_label = "BILL FROM (VENDOR)"
@@ -1470,9 +1511,7 @@ def generate_pdf_response(instance, doc_type="Invoice"):
     left_normal = ParagraphStyle('LeftNormal', parent=styles['Normal'], alignment=0)
     left_label = ParagraphStyle('LeftLabel', parent=meta_label_style, alignment=0, fontName='Helvetica-Bold')
     
-    has_hsn_vals = any((getattr(i, "hsn_sac_code", "") or "").strip() for i in instance.items.all())
-    has_tax_charged = bool((getattr(instance, 'tax_amount', 0) or 0) > 0 or getattr(instance, 'reverse_charge', False))
-    show_hsn = has_hsn_vals or (get_setting("show_hsn_sac_code", default=False) and has_tax_charged)
+    show_hsn = bool(get_setting("show_hsn_sac_code", default=False))
     
     header_row = [Paragraph("<b>Item & Description</b>", left_label)]
     if show_hsn:
@@ -1511,13 +1550,16 @@ def generate_pdf_response(instance, doc_type="Invoice"):
     items_table = Table(table_data, colWidths=col_widths)
     ts = [
         ('VALIGN', (0,0), (-1,-1), 'TOP'),
+        ('BACKGROUND', (0,0), (-1,0), table_header_bg),
         ('BOTTOMPADDING', (0,0), (-1,0), 10),
         ('TOPPADDING', (0,0), (-1,0), 10),
         ('BOTTOMPADDING', (0,1), (-1,-1), 12),
         ('TOPPADDING', (0,1), (-1,-1), 12),
-        ('LINEABOVE', (0,0), (-1,0), 0.5, colors.HexColor("#E5E7EB")),
-        ('LINEBELOW', (0,0), (-1,0), 0.5, colors.HexColor("#E5E7EB")),
+        ('LINEABOVE', (0,0), (-1,0), 0.75, primary_color),
+        ('LINEBELOW', (0,0), (-1,0), 0.75, primary_color),
     ]
+    if template == "template5":
+        ts.append(('GRID', (0,0), (-1,-1), 0.35, colors.HexColor("#CBD5E1")))
     items_table.setStyle(TableStyle(ts))
     story.append(items_table)
     story.append(Spacer(1, 20))
@@ -1675,7 +1717,7 @@ def generate_pdf_response(instance, doc_type="Invoice"):
         else:
             terms_p.append(Paragraph(f"<font color='#111827'><b>{terms_label}</b></font>", bold_style))
             terms_p.append(Spacer(1, 6))
-            terms_p.append(Paragraph(terms_text.replace('\n', '<br/>'), info_val_style))
+            terms_p.append(Paragraph(_esc(terms_text).replace('\n', '<br/>'), info_val_style))
 
     if doc_type == "Invoice":
         inv_notes = (getattr(instance, 'notes', None) or "").strip()
@@ -1690,7 +1732,7 @@ def generate_pdf_response(instance, doc_type="Invoice"):
         if terms_p: terms_p.append(Spacer(1, 15))
         terms_p.append(Paragraph("<font color='#111827'><b>Other Information</b></font>", bold_style))
         terms_p.append(Spacer(1, 6))
-        terms_p.append(Paragraph(other_info.replace('\n', '<br/>'), info_val_style))
+        terms_p.append(Paragraph(_esc(other_info).replace('\n', '<br/>'), info_val_style))
         
     if get_setting("show_tax_calculation_message", default=False):
         if terms_p: terms_p.append(Spacer(1, 15))
@@ -1700,16 +1742,11 @@ def generate_pdf_response(instance, doc_type="Invoice"):
     if get_setting("show_authorised_signatory", default=False):
         sig_p.append(Spacer(1, 20))
         auth_sig = get_setting("authorised_signatory_signature")
-        if auth_sig:
-            try:
-                req = urllib.request.Request(auth_sig, headers={'User-Agent': 'Mozilla/5.0'})
-                sig_data = io.BytesIO(urllib.request.urlopen(req, timeout=5).read())
-                sig_img = RLImage(sig_data, width=120, height=40, kind='proportional')
-                sig_p.append(sig_img)
-            except Exception:
-                sig_p.append(Paragraph("<i>[Signature Image Placeholder]</i>", styles['Normal']))
+        sig_img = _load_rl_image(auth_sig, width=120, height=40)
+        if sig_img is not None:
+            sig_p.append(sig_img)
         else:
-            sig_p.append(Paragraph("<i>[Signature Not Provided]</i>", styles['Normal']))
+            sig_p.append(Paragraph("<i>[Signature Image Placeholder]</i>", styles['Normal']))
         sig_p.append(Paragraph("<b>Authorised Signatory</b>", styles['Normal']))
         
     if terms_p or sig_p:
@@ -2573,8 +2610,9 @@ class PublicInvoiceView(APIView):
     permission_classes = []
 
     def get(self, request, token):
+        from .serializers import PublicInvoiceSerializer
         invoice = get_object_or_404(Invoice, public_token=token)
-        serializer = InvoiceSerializer(invoice, context={'request': request})
+        serializer = PublicInvoiceSerializer(invoice, context={'request': request})
         return Response(serializer.data)
 
     def post(self, request, token):

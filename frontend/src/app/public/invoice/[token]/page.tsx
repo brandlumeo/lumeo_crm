@@ -38,10 +38,15 @@ export default function PublicInvoicePage({ params }: { params: Promise<{ token:
   const paypalPayMutation = usePaypalPayPublicInvoice();
   const verifyPaypalMutation = useVerifyPaypalPublicInvoicePayment();
   const [logoFailed, setLogoFailed] = useState(false);
+  const [sigFailed, setSigFailed] = useState(false);
 
   useEffect(() => {
     setLogoFailed(false);
   }, [invoice?.settings?.invoice_logo]);
+
+  useEffect(() => {
+    setSigFailed(false);
+  }, [invoice?.settings?.authorised_signatory_signature]);
 
   // Verify PayPal if returning from checkout
   useEffect(() => {
@@ -299,7 +304,8 @@ export default function PublicInvoicePage({ params }: { params: Promise<{ token:
 
   const isSigned = !!invoice.signature_data;
 
-  const tpl = invoice.settings?.template_id || 'template1';
+  const rawTpl = String(invoice.settings?.template_id || 'template1').trim();
+  const tpl = rawTpl.replace(/^template_(\d+)$/, 'template$1') || 'template1';
   const accentColor = invoice.settings?.template_accent_color || '#4F46E5';
 
   const invoiceTotal = parseFloat(invoice.total || "0") || 0;
@@ -330,11 +336,7 @@ export default function PublicInvoicePage({ params }: { params: Promise<{ token:
     /^[A-Z]{4}0[A-Z0-9]{6}$/i.test((invoice.settings?.bank_routing_number || "").trim());
   const bankRoutingLabel = isIndianBank ? "IFSC:" : "Routing/SWIFT:";
 
-  const showHsnCol = Boolean(
-    invoice.items?.some((i: any) => Boolean((i.hsn_sac_code || "").trim())) ||
-      (invoice.settings?.show_hsn_sac_code &&
-        (parseFloat(invoice.tax_amount || "0") > 0 || Boolean((invoice as any).reverse_charge)))
-  );
+  const showHsnCol = Boolean(invoice.settings?.show_hsn_sac_code);
 
   const resolvedFooter = (invoice.settings?.footer_text || "").trim();
   const resolvedTerms = ((invoice as any).terms || invoice.settings?.invoice_terms || "").trim();
@@ -410,6 +412,8 @@ export default function PublicInvoicePage({ params }: { params: Promise<{ token:
           className={`force-light-mode rounded-3xl shadow-[0_20px_60px_-15px_rgba(0,0,0,0.1)] border p-8 md:p-14 print:shadow-none print:border-none print:p-0 print:m-0 bg-white print:overflow-visible relative overflow-hidden ${
             tpl === 'template3' ? 'border-none' : 
             tpl === 'template4' ? 'border-line flex flex-col md:flex-row print:flex-row p-0' : 
+            tpl === 'template2' ? 'border-stone-300 rounded-none md:p-16' :
+            tpl === 'template5' ? 'border-slate-300 rounded-xl border-t-[6px] border-t-slate-900' :
             'border-line'
           }`}
           style={tpl === 'template3' ? { borderTop: `8px solid ${accentColor}` } : {}}
@@ -461,10 +465,17 @@ export default function PublicInvoicePage({ params }: { params: Promise<{ token:
             
             {/* Header Area */}
             {tpl !== 'template4' && (
-              <div className="flex flex-col md:flex-row print:flex-row justify-between items-start gap-8 print:gap-4 border-b border-line/50 pb-8 mb-8 print:pb-2.5 print:mb-3"
-                   style={tpl === 'template3' ? { backgroundColor: accentColor, margin: '-3rem -3rem 2rem -3rem', padding: '3rem', color: 'white' } : {}}
+              <div
+                className={
+                  tpl === 'template2'
+                    ? 'flex flex-col items-center text-center gap-4 border-b-2 border-stone-900 pb-8 mb-8 print:pb-3 print:mb-3'
+                    : tpl === 'template5'
+                    ? 'flex flex-col md:flex-row print:flex-row justify-between items-start gap-6 print:gap-4 bg-slate-50 border border-slate-200 rounded-xl p-6 print:p-3 mb-8 print:mb-3'
+                    : 'flex flex-col md:flex-row print:flex-row justify-between items-start gap-8 print:gap-4 border-b border-line/50 pb-8 mb-8 print:pb-2.5 print:mb-3'
+                }
+                style={tpl === 'template3' ? { backgroundColor: accentColor, margin: '-3rem -3rem 2rem -3rem', padding: '3rem', color: 'white' } : {}}
               >
-                <div className="flex flex-col items-start">
+                <div className={`flex flex-col ${tpl === 'template2' ? 'items-center' : 'items-start'}`}>
                   {invoice.settings?.invoice_logo && !logoFailed ? (
                     <img
                       src={invoice.settings.invoice_logo}
@@ -472,15 +483,17 @@ export default function PublicInvoicePage({ params }: { params: Promise<{ token:
                       loading="eager"
                       decoding="sync"
                       onError={() => setLogoFailed(true)}
-                      className="max-h-24 print:max-h-14 max-w-[250px] w-auto object-contain object-left mb-4 print:mb-1.5 self-start"
+                      className={`max-h-24 print:max-h-14 max-w-[250px] w-auto object-contain mb-4 print:mb-1.5 ${tpl === 'template2' ? 'object-center self-center' : 'object-left self-start'}`}
                       style={tpl === 'template3' ? { filter: 'brightness(0) invert(1)' } : {}}
                     />
                   ) : (
-                    <h1 className="text-4xl md:text-5xl print:text-3xl font-bold mb-2 print:mb-1 tracking-tight">{invoiceTitle(invoice)}</h1>
+                    <h1 className={`text-4xl md:text-5xl print:text-3xl font-bold mb-2 print:mb-1 tracking-tight ${tpl === 'template2' ? 'uppercase tracking-[0.2em] text-3xl md:text-4xl font-light text-stone-900' : ''}`}>
+                      {invoiceTitle(invoice)}
+                    </h1>
                   )}
-                  <p className={`text-sm md:text-base uppercase tracking-wider font-semibold ${tpl === 'template3' ? 'opacity-90' : 'text-muted'}`}>{invoice.invoice_number}</p>
+                  <p className={`text-sm md:text-base uppercase tracking-wider font-semibold ${tpl === 'template3' ? 'opacity-90' : tpl === 'template2' ? 'text-stone-600 tracking-[0.2em]' : 'text-muted'}`}>{invoice.invoice_number}</p>
                 </div>
-                <div className="text-right">
+                <div className={tpl === 'template2' ? 'text-center' : 'text-right'}>
                   <h2 className="text-xl md:text-2xl font-semibold">{invoice.company?.name || "Company"}</h2>
                   {invoice.company?.company_website && <p className={`text-sm md:text-base mt-1 ${tpl === 'template3' ? 'opacity-90' : 'text-muted'}`}><a href={invoice.company.company_website.startsWith('http') ? invoice.company.company_website : `https://${invoice.company.company_website}`} target="_blank" rel="noopener noreferrer" className="hover:underline">{invoice.company.company_website.replace(/^https?:\/\//, '')}</a></p>}
                   {invoice.company?.company_email && <p className={`text-sm md:text-base ${tpl === 'template3' ? 'opacity-90' : 'text-muted'}`}><a href={`mailto:${invoice.company.company_email}`} className="hover:underline">{invoice.company.company_email}</a></p>}
@@ -492,18 +505,21 @@ export default function PublicInvoicePage({ params }: { params: Promise<{ token:
                      <p className={`text-sm ${tpl === 'template3' ? 'opacity-90' : 'text-muted'}`}>Reg No: <span className="font-medium">{verifiedCompanyRegNo}</span></p>
                   )}
 
-                  <div className="mt-4 print:mt-2 space-y-1 print:space-y-0.5">
+                  <div className={`mt-4 print:mt-2 space-y-1 print:space-y-0.5 ${tpl === 'template5' ? 'bg-white border border-slate-200 rounded-lg px-3.5 py-2.5 text-left md:text-right' : ''}`}>
                     <p className={`text-sm ${tpl === 'template3' ? 'opacity-90' : 'text-muted'}`}>Issue Date: <span className="font-medium">{invoice.issue_date}</span></p>
                     {invoice.due_date ? (
                       <p className={`text-sm ${tpl === 'template3' ? 'opacity-90' : 'text-muted'}`}>Due Date: <span className="font-medium">{invoice.due_date}</span></p>
                     ) : isCompletionTriggered ? (
                       <p className={`text-sm ${tpl === 'template3' ? 'opacity-90' : 'text-muted'}`}>Payment Timing: <span className="font-medium">On completion</span></p>
                     ) : null}
+                    {invoice.settings?.show_project_on_invoice && invoice.deal_details && (
+                      <p className={`text-sm ${tpl === 'template3' ? 'opacity-90' : 'text-muted'}`}>Project/Deal: <span className="font-medium">{invoice.deal_details.title}</span></p>
+                    )}
                   </div>
-                  {tpl !== 'template3' && (
+                  {tpl === 'template1' && (
                     <div className="h-0.5 w-12 ml-auto mt-6 print:mt-2 rounded-full" style={{ backgroundColor: accentColor }}></div>
                   )}
-                  {invoice.settings?.show_status_on_invoice && invoice.status !== 'draft' && (
+                  {invoice.settings?.show_status_on_invoice && invoice.status && (
                     <div className="mt-4 inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-sm font-medium bg-emerald-500/10 text-emerald-600 border border-emerald-500/20"
                          style={tpl === 'template3' ? { backgroundColor: 'rgba(255,255,255,0.2)', color: 'white', borderColor: 'transparent' } : {}}
                     >
@@ -520,7 +536,7 @@ export default function PublicInvoicePage({ params }: { params: Promise<{ token:
                 <div>
                   <h1 className="text-4xl md:text-5xl font-bold mb-2 tracking-tight text-ink">{invoiceTitle(invoice)}</h1>
                   <p className="text-sm md:text-base uppercase tracking-wider font-semibold text-muted">{invoice.invoice_number}</p>
-                  {invoice.settings?.show_status_on_invoice && (
+                  {invoice.settings?.show_status_on_invoice && invoice.status && (
                     <div className="mt-4 inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-sm font-medium bg-emerald-500/10 text-emerald-600 border border-emerald-500/20">
                       Status: <span className="capitalize">{invoice.status.replace("_", " ")}</span>
                     </div>
@@ -560,7 +576,7 @@ export default function PublicInvoicePage({ params }: { params: Promise<{ token:
                 {invoice.settings?.show_client_address && invoice.customer_details?.custom_data?.address && (
                   <div className="text-muted text-sm mt-1 whitespace-pre-wrap leading-relaxed">{invoice.customer_details.custom_data.address}</div>
                 )}
-                {(invoice as any).customer_tax_id && (
+                {invoice.settings?.show_receiver_tax_number === true && (invoice as any).customer_tax_id && (
                   <div className="text-muted text-sm mt-1">{docTaxIdLabel((invoice as any).tax_regime)}: <span className="font-mono text-ink">{(invoice as any).customer_tax_id}</span></div>
                 )}
                 {(invoice as any).tax_regime === "in_gst" && (invoice as any).place_of_supply && (
@@ -570,16 +586,24 @@ export default function PublicInvoicePage({ params }: { params: Promise<{ token:
             </div>
 
             <div className="overflow-x-auto print:overflow-visible">
-              <table className="w-full text-left mb-4 print:mb-2 print:min-w-full relative z-10">
+              <table className={`w-full text-left mb-4 print:mb-2 print:min-w-full relative z-10 ${tpl === 'template5' ? 'border border-slate-200' : ''}`}>
                 <thead>
-                  <tr className="border-b-2 border-line bg-bone/40">
-                    <th className="py-4 print:py-2 px-4 font-bold text-[11px] uppercase tracking-widest text-muted">Item</th>
+                  <tr
+                    className={
+                      tpl === 'template5'
+                        ? 'bg-slate-900 text-white'
+                        : tpl === 'template2'
+                        ? 'border-y border-stone-900 bg-transparent'
+                        : 'border-b-2 border-line bg-bone/40'
+                    }
+                  >
+                    <th className={`py-4 print:py-2 px-4 font-bold text-[11px] uppercase tracking-widest ${tpl === 'template5' ? 'text-slate-100' : 'text-muted'}`}>Item</th>
                     {showHsnCol && (
-                      <th className="py-4 print:py-2 px-4 font-bold text-[11px] uppercase tracking-widest text-muted text-right whitespace-nowrap">HSN/SAC</th>
+                      <th className={`py-4 print:py-2 px-4 font-bold text-[11px] uppercase tracking-widest text-right whitespace-nowrap ${tpl === 'template5' ? 'text-slate-100' : 'text-muted'}`}>HSN/SAC</th>
                     )}
-                    <th className="py-4 print:py-2 px-4 font-bold text-[11px] uppercase tracking-widest text-muted text-right whitespace-nowrap">Qty</th>
-                    <th className="py-4 print:py-2 px-4 font-bold text-[11px] uppercase tracking-widest text-muted text-right whitespace-nowrap">Price</th>
-                    <th className="py-4 print:py-2 px-4 font-bold text-[11px] uppercase tracking-widest text-muted text-right whitespace-nowrap pr-4 sm:pr-6">Total</th>
+                    <th className={`py-4 print:py-2 px-4 font-bold text-[11px] uppercase tracking-widest text-right whitespace-nowrap ${tpl === 'template5' ? 'text-slate-100' : 'text-muted'}`}>Qty</th>
+                    <th className={`py-4 print:py-2 px-4 font-bold text-[11px] uppercase tracking-widest text-right whitespace-nowrap ${tpl === 'template5' ? 'text-slate-100' : 'text-muted'}`}>Price</th>
+                    <th className={`py-4 print:py-2 px-4 font-bold text-[11px] uppercase tracking-widest text-right whitespace-nowrap pr-4 sm:pr-6 ${tpl === 'template5' ? 'text-slate-100' : 'text-muted'}`}>Total</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-line">
@@ -680,12 +704,29 @@ export default function PublicInvoicePage({ params }: { params: Promise<{ token:
                   </div>
                 )}
 
+                {invoice.settings?.show_tax_calculation_message && (
+                  <div className="print:break-inside-avoid">
+                    <p className="text-xs text-muted italic">
+                      Note: Tax is calculated based on applicable local rates.
+                    </p>
+                  </div>
+                )}
+
                 {invoice.settings?.show_authorised_signatory && (
                   <div className="pt-8 print:pt-2.5 print:break-inside-avoid">
-                    {invoice.settings?.authorised_signatory_signature ? (
-                      <img src={invoice.settings.authorised_signatory_signature} alt="Authorised Signatory" className="h-14 print:h-10 object-contain mb-3 print:mb-1" />
+                    {invoice.settings?.authorised_signatory_signature && !sigFailed ? (
+                      <img
+                        src={invoice.settings.authorised_signatory_signature}
+                        alt="Authorised Signatory"
+                        loading="eager"
+                        decoding="sync"
+                        onError={() => setSigFailed(true)}
+                        className="h-14 print:h-10 object-contain mb-3 print:mb-1"
+                      />
                     ) : (
-                      <div className="h-14 print:h-9 border-b border-line/60 w-40 mb-3 print:mb-1"></div>
+                      <div className="h-14 print:h-9 border-b border-line/60 w-48 mb-3 print:mb-1 flex items-end pb-1 text-xs italic text-muted">
+                        [Signature Image Placeholder]
+                      </div>
                     )}
                     <p className="text-sm print:text-xs font-bold text-ink uppercase tracking-wider">Authorised Signatory</p>
                   </div>

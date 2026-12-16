@@ -593,41 +593,51 @@ def check_subscription_expiry(self):
         raise self.retry(exc=exc)
 
 
-        
-        today = date.today()
+@shared_task(bind=True, max_retries=3, default_retry_delay=60)
+def process_invoice_reminders(self):
+    """Daily job (08:30 UTC) sending before/after due-date invoice reminders per company settings."""
+    try:
+        from datetime import timedelta
+        from django.utils import timezone
+        from crm.models import Invoice
+
+        today = timezone.localdate()
         reminders_sent = 0
-        
-        # We need to find invoices that are in 'sent' or 'viewed' or 'partial' status (not paid, void, draft)
-        active_invoices = Invoice.objects.filter(status__in=['sent', 'viewed', 'partial']).select_related('company', 'customer')
-        
+
+        active_invoices = (
+            Invoice.objects.filter(
+                status__in=[
+                    Invoice.Status.SENT,
+                    Invoice.Status.PARTIALLY_PAID,
+                    Invoice.Status.OVERDUE,
+                ]
+            )
+            .select_related("company", "company__invoice_settings", "customer")
+        )
+
         for invoice in active_invoices:
-            settings = getattr(invoice.company, 'invoice_settings', None)
-            if not settings:
+            settings_obj = getattr(invoice.company, "invoice_settings", None)
+            if not settings_obj or not invoice.due_date:
                 continue
-                
-            due_date = invoice.due_date
-            if not due_date:
+            if not invoice.customer or not invoice.customer.email:
                 continue
-                
-            # Send reminder before
-            if settings.send_reminder_before_days and settings.send_reminder_before_days > 0:
-                target_date = due_date - timedelta(days=settings.send_reminder_before_days)
-                if target_date == today:
-                    # Send before reminder
-                    send_invoice_email.delay(invoice.id)
-                    reminders_sent += 1
-                    
-            # Send reminder after
-            if settings.send_reminder_after_days and settings.send_reminder_after_days > 0:
-                target_date = due_date + timedelta(days=settings.send_reminder_after_days)
-                if target_date == today:
-                    # Send after reminder
-                    send_invoice_email.delay(invoice.id)
-                    reminders_sent += 1
-                    
-        return {'reminders_sent': reminders_sent}
+
+            before_days = int(settings_obj.send_reminder_before_days or 0)
+            after_days = int(settings_obj.send_reminder_after_days or 0)
+            should_remind = False
+            if before_days > 0 and (invoice.due_date - timedelta(days=before_days)) == today:
+                should_remind = True
+            elif after_days > 0 and (invoice.due_date + timedelta(days=after_days)) == today:
+                should_remind = True
+
+            if should_remind:
+                send_invoice_email.delay(invoice.id)
+                reminders_sent += 1
+
+        logger.info("process_invoice_reminders: queued %d reminders", reminders_sent)
+        return {"reminders_sent": reminders_sent}
     except Exception as exc:
-        logger.exception('process_invoice_reminders failed: %s', exc)
+        logger.exception("process_invoice_reminders failed: %s", exc)
         raise self.retry(exc=exc)
 
 

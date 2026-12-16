@@ -191,6 +191,15 @@ class PaymentMethodSerializer(serializers.ModelSerializer):
         fields = '__all__'
         read_only_fields = ('company',)
 
+def normalize_template_id(value: str | None, default: str = "template1") -> str:
+    val = (value or "").strip()
+    if not val:
+        return default
+    if val.startswith("template_") and val[9:].isdigit():
+        return f"template{val[9:]}"
+    return val
+
+
 class InvoiceSettingsSerializer(serializers.ModelSerializer):
     invoice_logo = serializers.CharField(required=False, allow_null=True, allow_blank=True)
     authorised_signatory_signature = serializers.CharField(required=False, allow_null=True, allow_blank=True)
@@ -257,6 +266,7 @@ class InvoiceSettingsSerializer(serializers.ModelSerializer):
 
     def to_representation(self, instance):
         ret = super().to_representation(instance)
+        ret['template_id'] = normalize_template_id(ret.get('template_id'))
         if ret.get('invoice_logo'):
             ret['invoice_logo'] = self._get_absolute_url(ret['invoice_logo'])
         if ret.get('authorised_signatory_signature'):
@@ -271,9 +281,23 @@ class PublicInvoiceSettingsSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = InvoiceSettings
-        # Exclude internal configs like reminder sweeps
-        exclude = ('id', 'company', 'send_reminder_before_days', 'send_reminder_after_days')
+        # Exclude internal-only configuration fields from public invoice/quote payloads
+        exclude = (
+            'id',
+            'company',
+            'send_reminder_before_days',
+            'send_reminder_after_days',
+            'quickbooks_sync_status',
+            'share_templates',
+            'purchase_order_terms',
+            'purchase_order_delivery_address',
+        )
         read_only_fields = [f.name for f in InvoiceSettings._meta.fields]
+
+    def to_representation(self, instance):
+        ret = super().to_representation(instance)
+        ret['template_id'] = normalize_template_id(ret.get('template_id'))
+        return ret
 
     def _get_absolute_url(self, stored_url):
         if not stored_url:
