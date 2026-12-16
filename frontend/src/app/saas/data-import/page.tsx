@@ -51,6 +51,7 @@ export default function SaasDataImportPage() {
   const [skipSuspected, setSkipSuspected] = useState(true);
   const [preview, setPreview] = useState<DataImportPreviewResult | null>(null);
   const [committed, setCommitted] = useState<DataImportCommitResult | null>(null);
+  const [errorBanner, setErrorBanner] = useState<string | null>(null);
 
   const buildForm = (mode: "preview" | "commit") => {
     const fd = new FormData();
@@ -69,26 +70,37 @@ export default function SaasDataImportPage() {
       return (await saasApi.dataImport(targetTenant.id, buildForm("preview"))) as DataImportPreviewResult;
     },
     onSuccess: (res) => {
+      setErrorBanner(null);
       setCommitted(null);
       setPreview(res);
       toast.success(`Analyzed ${res.files_read.length} workbook(s) cleanly`);
     },
-    onError: (e: any) => toast.error(e?.response?.data?.detail || e.message || "Preview failed"),
+    onError: (e: any) => {
+      const msg = e?.response?.data?.detail || (e?.response?.status ? `HTTP ${e.response.status}: ${e.message}` : e?.message) || "Preview failed";
+      setErrorBanner(msg);
+      toast.error(msg);
+    },
   });
 
   const commitMut = useMutation({
     mutationFn: async () => {
       if (!targetTenant) throw new Error("No target company selected.");
+      setErrorBanner(null);
       return (await saasApi.dataImport(targetTenant.id, buildForm("commit"))) as DataImportCommitResult;
     },
     onSuccess: (res) => {
+      setErrorBanner(null);
       setCommitted(res);
       setPreview(null);
       toast.success(
         `Imported ${res.imported.customers} customers, ${res.imported.vendors} vendors, ${res.imported.products} products, ${res.imported.invoices} invoices, ${res.imported.quotes} quotes, ${res.imported.bills} bills, ${res.imported.expenses} expenses into ${res.company.name}`
       );
     },
-    onError: (e: any) => toast.error(e?.response?.data?.detail || e.message || "Import failed"),
+    onError: (e: any) => {
+      const msg = e?.response?.data?.detail || (e?.response?.status ? `HTTP ${e.response.status}: ${e.message}` : e?.message) || "Import failed";
+      setErrorBanner(msg);
+      toast.error(msg);
+    },
   });
 
   const handleFilePick = (picked: FileList | null) => {
@@ -244,6 +256,22 @@ export default function SaasDataImportPage() {
           </div>
         </div>
       </Panel>
+
+      {/* Persistent Error Banner */}
+      {errorBanner && (
+        <div className="flex items-start justify-between gap-3 rounded-2xl border border-rose-500/35 bg-rose-500/10 p-4 text-[13px] text-rose-200">
+          <div className="flex items-start gap-2.5">
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-rose-400" />
+            <div>
+              <div className="font-semibold text-rose-100">Import Error</div>
+              <div className="mt-0.5 text-rose-200/90 break-words">{errorBanner}</div>
+            </div>
+          </div>
+          <button type="button" onClick={() => setErrorBanner(null)} className="text-xs text-rose-300/70 hover:text-rose-100">
+            Dismiss
+          </button>
+        </div>
+      )}
 
       {/* Success Banner after Commit */}
       {committed && (

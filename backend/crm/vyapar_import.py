@@ -1650,6 +1650,41 @@ def preview_vyapar_import(company, files, *, include_salaries: bool = True, skip
     }
 
 
+def _calc_tax_split(
+    lines: list[dict],
+    *,
+    tax_regime: str,
+    supply_type: str,
+    round_off: Decimal = Decimal("0.00"),
+) -> dict[str, Decimal]:
+    """Compute subtotal, GST split, and total matching SalesTaxMixin & Bill.recalculate_totals."""
+    subtotal = Decimal("0.00")
+    tax = Decimal("0.00")
+    for it in lines:
+        line = Decimal(str(it["quantity"])) * Decimal(str(it["unit_price"]))
+        subtotal += line
+        tax += line * Decimal(str(it.get("tax_rate") or 0)) / Decimal("100")
+    subtotal = subtotal.quantize(TWO_DP, rounding=ROUND_HALF_UP)
+    tax = tax.quantize(TWO_DP, rounding=ROUND_HALF_UP)
+    cgst = sgst = igst = Decimal("0.00")
+    if tax_regime == "in_gst":
+        if supply_type == "inter":
+            igst = tax
+        else:
+            half = (tax / 2).quantize(TWO_DP, rounding=ROUND_HALF_UP)
+            cgst, sgst = half, tax - half
+    ro = min(max(round_off, Decimal("-1.00")), Decimal("1.00")).quantize(TWO_DP)
+    return {
+        "subtotal": subtotal,
+        "tax_amount": tax,
+        "cgst_amount": cgst,
+        "sgst_amount": sgst,
+        "igst_amount": igst,
+        "round_off": ro,
+        "total": (subtotal + tax + ro).quantize(TWO_DP, rounding=ROUND_HALF_UP),
+    }
+
+
 def execute_vyapar_import(company, files, *, actor_user, include_salaries: bool = True, skip_suspected_duplicates: bool = True) -> dict:
     parsed = parse_vyapar_workbooks(files)
     plan = _plan_vyapar_import(
@@ -1672,13 +1707,17 @@ def execute_vyapar_import(company, files, *, actor_user, include_salaries: bool 
     currency = company.currency or "INR"
 
     with transaction.atomic():
-        # Cache existing customers & vendors cleanly
+        # Cache existing customers & batch-create new ones
         existing = list(Customer.objects.filter(company=company))
         cust_by_name = {_norm_party_key(c.name): c for c in existing if c.name}
         cust_by_compact = {_compact_party_key(c.name): c for c in existing if _compact_party_key(c.name)}
         cust_by_phone = {_norm_phone_tail(c.phone): c for c in existing if _norm_phone_tail(c.phone)}
 
-        def _get_or_create_customer(name: str, phone: str = "", gstin: str = "", email: str = "", address: str = "") -> Customer:
+        customers_to_update: list[Customer] = []
+        customers_to_update_ids: set[int] = set()
+        new_customers_to_create: list[Customer] = []
+
+        def _stage_customer(name: str, phone: str = "", gstin: str = "", email: str = "", address: str = "") -> Customer:
             nonlocal created_customers
             nkey = _norm_party_key(name)
             ckey = _compact_party_key(name)
@@ -1705,11 +1744,12 @@ def execute_vyapar_import(company, files, *, actor_user, include_salaries: bool 
                         cd["address"] = address
                         cust.custom_data = cd
                         dirty = True
-                if dirty:
-                    cust.save()
+                if dirty and cust.pk and cust.pk not in customers_to_update_ids:
+                    customers_to_update_ids.add(cust.pk)
+                    customers_to_update.append(cust)
                 return cust
 
-            cust = Customer.objects.create(
+            cust = Customer(
                 company=company,
                 name=_norm_ws(name)[:255] or "Unnamed Customer",
                 email=email,
@@ -1717,6 +1757,7 @@ def execute_vyapar_import(company, files, *, actor_user, include_salaries: bool 
                 tax_id=(gstin or "")[:30],
                 custom_data={"address": address} if address else {},
             )
+            new_customers_to_create.append(cust)
             created_customers += 1
             if nkey:
                 cust_by_name[nkey] = cust
@@ -1727,14 +1768,32 @@ def execute_vyapar_import(company, files, *, actor_user, include_salaries: bool 
             return cust
 
         for pc in plan["planned_customers"]:
-            _get_or_create_customer(pc["name"], pc["phone"], pc["gstin"], pc["email"], pc["address"])
+            _stage_customer(pc["name"], pc["phone"], pc["gstin"], pc["email"], pc["address"])
+        for q_data in plan["planned_quotes"]:
+            if q_data["party_name"]:
+                _stage_customer(q_data["party_name"])
+        for inv_data in plan["planned_invoices"]:
+            if inv_data["party_name"]:
+                _stage_customer(inv_data["party_name"], inv_data["phone"], inv_data["gstin"])
+            else:
+                _stage_customer("Walk-in Customer")
 
+        if customers_to_update:
+            Customer.objects.bulk_update(customers_to_update, ["phone", "tax_id", "email", "custom_data"], batch_size=500)
+        if new_customers_to_create:
+            Customer.objects.bulk_create(new_customers_to_create, batch_size=500)
+
+        # Cache existing vendors & batch-create new ones
         existing_vendors = list(Vendor.objects.filter(company=company))
         vend_by_name = {_norm_party_key(v.name): v for v in existing_vendors if v.name}
         vend_by_compact = {_compact_party_key(v.name): v for v in existing_vendors if _compact_party_key(v.name)}
         vend_by_phone = {_norm_phone_tail(v.phone or ""): v for v in existing_vendors if _norm_phone_tail(v.phone or "")}
 
-        def _get_or_create_vendor(name: str, phone: str = "", gstin: str = "", email: str = "", address: str = "") -> Vendor:
+        vendors_to_update: list[Vendor] = []
+        vendors_to_update_ids: set[int] = set()
+        new_vendors_to_create: list[Vendor] = []
+
+        def _stage_vendor(name: str, phone: str = "", gstin: str = "", email: str = "", address: str = "") -> Vendor:
             nonlocal created_vendors
             nkey = _norm_party_key(name)
             ckey = _compact_party_key(name)
@@ -1758,11 +1817,12 @@ def execute_vyapar_import(company, files, *, actor_user, include_salaries: bool 
                 if address and not vend.address:
                     vend.address = address
                     dirty = True
-                if dirty:
-                    vend.save()
+                if dirty and vend.pk and vend.pk not in vendors_to_update_ids:
+                    vendors_to_update_ids.add(vend.pk)
+                    vendors_to_update.append(vend)
                 return vend
 
-            vend = Vendor.objects.create(
+            vend = Vendor(
                 company=company,
                 name=_norm_ws(name)[:255] or "Unnamed Vendor",
                 email=email or None,
@@ -1771,6 +1831,7 @@ def execute_vyapar_import(company, files, *, actor_user, include_salaries: bool 
                 address=address or None,
                 currency=currency,
             )
+            new_vendors_to_create.append(vend)
             created_vendors += 1
             if nkey:
                 vend_by_name[nkey] = vend
@@ -1781,16 +1842,29 @@ def execute_vyapar_import(company, files, *, actor_user, include_salaries: bool 
             return vend
 
         for pv in plan["planned_vendors"]:
-            _get_or_create_vendor(pv["name"], pv["phone"], pv["gstin"], pv["email"], pv["address"])
+            _stage_vendor(pv["name"], pv["phone"], pv["gstin"], pv["email"], pv["address"])
+        for po_data in plan["planned_pos"]:
+            _stage_vendor(po_data["party_name"] or "General Supplier")
+        for b_data in plan["planned_bills"]:
+            if b_data["party_name"]:
+                _stage_vendor(b_data["party_name"], b_data["phone"], b_data["gstin"])
+            else:
+                _stage_vendor("Cash Supplier")
 
-        # Create Products and cache lookup maps for linking Quote / Invoice line items
+        if vendors_to_update:
+            Vendor.objects.bulk_update(vendors_to_update, ["phone", "tax_id", "email", "address"], batch_size=500)
+        if new_vendors_to_create:
+            Vendor.objects.bulk_create(new_vendors_to_create, batch_size=500)
+
+        # Batch-create Products and cache lookup maps for Quote / Invoice line items
         existing_prods = list(Product.objects.filter(company=company))
         prod_by_sku = {_norm_ws(p.sku).lower(): p for p in existing_prods if _norm_ws(p.sku)}
         prod_by_name = {_norm_party_key(p.name): p for p in existing_prods if p.name}
         prod_by_compact = {_compact_party_key(p.name): p for p in existing_prods if _compact_party_key(p.name)}
 
+        new_products_to_create: list[Product] = []
         for p_data in plan["planned_products"]:
-            prod = Product.objects.create(
+            prod = Product(
                 company=company,
                 name=p_data["name"][:255],
                 sku=(p_data.get("sku") or "")[:100],
@@ -1800,6 +1874,7 @@ def execute_vyapar_import(company, files, *, actor_user, include_salaries: bool 
                 hsn_sac_code=(p_data.get("hsn_sac_code") or "")[:50] or None,
                 unit=(p_data.get("unit") or "")[:50] or None,
             )
+            new_products_to_create.append(prod)
             created_products += 1
             if _norm_ws(prod.sku):
                 prod_by_sku[_norm_ws(prod.sku).lower()] = prod
@@ -1807,20 +1882,36 @@ def execute_vyapar_import(company, files, *, actor_user, include_salaries: bool 
             if _compact_party_key(prod.name):
                 prod_by_compact[_compact_party_key(prod.name)] = prod
 
-        # Create Quotes / Estimates
-        for q_data in plan["planned_quotes"]:
-            cust = _get_or_create_customer(q_data["party_name"]) if q_data["party_name"] else None
-            # Guard global uniqueness of quote_number
-            qnum = q_data["ref_no"][:50]
-            if Quote.objects.filter(quote_number__iexact=qnum).exists():
-                qnum = f"{qnum[:38]}-{str(company.id)[:6]}".upper()
+        if new_products_to_create:
+            Product.objects.bulk_create(new_products_to_create, batch_size=500)
 
+        # Batch-create Quotes / Estimates
+        used_quote_nums = {
+            q.lower() for q in Quote.objects.values_list("quote_number", flat=True) if q
+        }
+        quote_objs: list[Quote] = []
+        quote_pairs: list[tuple[Quote, dict]] = []
+        for q_data in plan["planned_quotes"]:
+            cust = _stage_customer(q_data["party_name"]) if q_data["party_name"] else None
+            base_qnum = q_data["ref_no"][:50] or f"QUO-{uuid.uuid4().hex[:8].upper()}"
+            qnum = base_qnum
+            if qnum.lower() in used_quote_nums:
+                cand = f"{base_qnum[:38]}-{str(company.id)[:6]}".upper()
+                seq = 2
+                while cand.lower() in used_quote_nums:
+                    cand = f"{base_qnum[:34]}-{str(company.id)[:6]}-{seq}".upper()
+                    seq += 1
+                qnum = cand
+            used_quote_nums.add(qnum.lower())
+
+            tax_fields = _calc_tax_split(q_data["lines"], tax_regime=default_tax_regime, supply_type="intra")
             first_item_name = q_data["lines"][0]["item_name"] if q_data["lines"] else "Quotation"
-            quote = Quote.objects.create(
+            quote = Quote(
                 company=company,
                 customer=cust,
                 client_name=q_data["party_name"] if not cust else "",
                 quote_number=qnum,
+                public_token=uuid.uuid4(),
                 title=first_item_name[:255],
                 status=Quote.Status.SENT,
                 valid_until=q_data["date"],
@@ -1828,32 +1919,56 @@ def execute_vyapar_import(company, files, *, actor_user, include_salaries: bool 
                 currency=currency,
                 tax_regime=default_tax_regime,
                 supply_type="intra",
+                subtotal=tax_fields["subtotal"],
+                cgst_amount=tax_fields["cgst_amount"],
+                sgst_amount=tax_fields["sgst_amount"],
+                igst_amount=tax_fields["igst_amount"],
+                tax_amount=tax_fields["tax_amount"],
+                total=tax_fields["total"],
             )
-            for ln in q_data["lines"]:
-                matched_prod = _match_product_from_maps(
-                    ln["item_name"], ln.get("item_code", ""), prod_by_sku, prod_by_name, prod_by_compact
-                )
-                QuoteLineItem.objects.create(
-                    quote=quote,
-                    product=matched_prod,
-                    name=ln["item_name"][:255],
-                    description=ln.get("description") or "",
-                    hsn_sac_code=(ln.get("hsn_sac_code") or "")[:50] or None,
-                    quantity=ln["quantity"],
-                    unit=(ln.get("unit") or "")[:50],
-                    unit_price=ln["unit_price"],
-                    tax_rate=ln.get("tax_rate") or Decimal("0.00"),
-                )
-            quote.calculate_totals()
-            if q_data["date"]:
-                Quote.objects.filter(pk=quote.pk).update(
-                    created_at=timezone.make_aware(datetime.combine(q_data["date"], datetime.min.time()))
-                )
+            quote_objs.append(quote)
+            quote_pairs.append((quote, q_data))
             created_quotes += 1
 
-        # Create Invoices + Recorded Received Payments
+        if quote_objs:
+            Quote.objects.bulk_create(quote_objs, batch_size=500)
+            quote_line_objs: list[QuoteLineItem] = []
+            quotes_to_backdate: list[Quote] = []
+            for quote, q_data in quote_pairs:
+                for ln in q_data["lines"]:
+                    matched_prod = _match_product_from_maps(
+                        ln["item_name"], ln.get("item_code", ""), prod_by_sku, prod_by_name, prod_by_compact
+                    )
+                    quote_line_objs.append(QuoteLineItem(
+                        quote=quote,
+                        product=matched_prod,
+                        name=ln["item_name"][:255],
+                        description=ln.get("description") or "",
+                        hsn_sac_code=(ln.get("hsn_sac_code") or "")[:50] or None,
+                        quantity=ln["quantity"],
+                        unit=(ln.get("unit") or "")[:50],
+                        unit_price=ln["unit_price"],
+                        tax_rate=ln.get("tax_rate") or Decimal("0.00"),
+                    ))
+                if q_data["date"]:
+                    quote.created_at = timezone.make_aware(datetime.combine(q_data["date"], datetime.min.time()))
+                    quotes_to_backdate.append(quote)
+            if quote_line_objs:
+                QuoteLineItem.objects.bulk_create(quote_line_objs, batch_size=500)
+            if quotes_to_backdate:
+                Quote.objects.bulk_update(quotes_to_backdate, ["created_at"], batch_size=500)
+
+        # Batch-create Invoices + Recorded Received Payments
+        used_inv_nums = {
+            n.lower() for n in Invoice.objects.filter(company=company).values_list("invoice_number", flat=True) if n
+        }
+        invoice_objs: list[Invoice] = []
+        invoice_pairs: list[tuple[Invoice, dict, date, Decimal]] = []
         for inv_data in plan["planned_invoices"]:
-            cust = _get_or_create_customer(inv_data["party_name"], inv_data["phone"], inv_data["gstin"]) if inv_data["party_name"] else _get_or_create_customer("Walk-in Customer")
+            cust = (
+                _stage_customer(inv_data["party_name"], inv_data["phone"], inv_data["gstin"])
+                if inv_data["party_name"] else _stage_customer("Walk-in Customer")
+            )
             issue_dt = inv_data["date"] or timezone.localdate()
             due_dt = inv_data["due_date"]
             recv = inv_data["received"].quantize(TWO_DP)
@@ -1868,66 +1983,98 @@ def execute_vyapar_import(company, files, *, actor_user, include_salaries: bool 
             else:
                 st = Invoice.Status.SENT
 
+            base_inum = inv_data["ref_no"][:50] or f"INV-{uuid.uuid4().hex[:8].upper()}"
+            inum = base_inum
+            seq = 2
+            while inum.lower() in used_inv_nums:
+                inum = f"{base_inum[:45]}-{seq}"
+                seq += 1
+            used_inv_nums.add(inum.lower())
+
             cust_gstin = inv_data.get("gstin") or (cust.tax_id or "")
-            invoice = Invoice.objects.create(
+            supply_type = _detect_supply_type(company, cust_gstin)
+            tax_fields = _calc_tax_split(inv_data["lines"], tax_regime=default_tax_regime, supply_type=supply_type)
+            invoice = Invoice(
                 company=company,
                 customer=cust,
                 customer_tax_id=cust_gstin[:30],
-                invoice_number=inv_data["ref_no"][:50],
+                invoice_number=inum,
+                public_token=uuid.uuid4(),
                 status=st,
                 issue_date=issue_dt,
                 due_date=due_dt,
                 notes=inv_data["description"] or "",
                 currency=currency,
                 tax_regime=default_tax_regime,
-                supply_type=_detect_supply_type(company, cust_gstin),
+                supply_type=supply_type,
+                subtotal=tax_fields["subtotal"],
+                cgst_amount=tax_fields["cgst_amount"],
+                sgst_amount=tax_fields["sgst_amount"],
+                igst_amount=tax_fields["igst_amount"],
+                tax_amount=tax_fields["tax_amount"],
+                total=tax_fields["total"],
             )
-            for ln in inv_data["lines"]:
-                matched_prod = _match_product_from_maps(
-                    ln["item_name"], ln.get("item_code", ""), prod_by_sku, prod_by_name, prod_by_compact
-                )
-                InvoiceLineItem.objects.create(
-                    invoice=invoice,
-                    product=matched_prod,
-                    name=ln["item_name"][:255],
-                    description=ln.get("description") or "",
-                    hsn_sac_code=(ln.get("hsn_sac_code") or "")[:50] or None,
-                    quantity=ln["quantity"],
-                    unit=(ln.get("unit") or "")[:50],
-                    unit_price=ln["unit_price"],
-                    tax_rate=ln.get("tax_rate") or Decimal("0.00"),
-                )
-            invoice.calculate_totals()
-
-            if recv > 0:
-                pay_method_label = inv_data["payment_type"] or "Bank Transfer"
-                if pay_method_label.upper() == "NOT PAID":
-                    pay_method_label = "Bank Transfer"
-                InvoicePayment.objects.create(
-                    invoice=invoice,
-                    amount=min(recv, invoice.total) if invoice.total > 0 else recv,
-                    payment_date=issue_dt,
-                    payment_method=pay_method_label[:50],
-                    receipt_number=f"IMP-{uuid.uuid4().hex[:10].upper()}",
-                    notes="Imported from Excel",
-                )
-
-            Invoice.objects.filter(pk=invoice.pk).update(
-                created_at=timezone.make_aware(datetime.combine(issue_dt, datetime.min.time()))
-            )
+            invoice_objs.append(invoice)
+            invoice_pairs.append((invoice, inv_data, issue_dt, recv))
             created_invoices += 1
 
-        # Create Purchase Orders
+        if invoice_objs:
+            Invoice.objects.bulk_create(invoice_objs, batch_size=500)
+            inv_line_objs: list[InvoiceLineItem] = []
+            inv_pay_objs: list[InvoicePayment] = []
+            invoices_to_backdate: list[Invoice] = []
+            for invoice, inv_data, issue_dt, recv in invoice_pairs:
+                for ln in inv_data["lines"]:
+                    matched_prod = _match_product_from_maps(
+                        ln["item_name"], ln.get("item_code", ""), prod_by_sku, prod_by_name, prod_by_compact
+                    )
+                    inv_line_objs.append(InvoiceLineItem(
+                        invoice=invoice,
+                        product=matched_prod,
+                        name=ln["item_name"][:255],
+                        description=ln.get("description") or "",
+                        hsn_sac_code=(ln.get("hsn_sac_code") or "")[:50] or None,
+                        quantity=ln["quantity"],
+                        unit=(ln.get("unit") or "")[:50],
+                        unit_price=ln["unit_price"],
+                        tax_rate=ln.get("tax_rate") or Decimal("0.00"),
+                    ))
+                if recv > 0:
+                    pay_method_label = inv_data["payment_type"] or "Bank Transfer"
+                    if pay_method_label.upper() == "NOT PAID":
+                        pay_method_label = "Bank Transfer"
+                    inv_pay_objs.append(InvoicePayment(
+                        invoice=invoice,
+                        amount=min(recv, invoice.total) if invoice.total > 0 else recv,
+                        payment_date=issue_dt,
+                        payment_method=pay_method_label[:50],
+                        receipt_number=f"IMP-{uuid.uuid4().hex[:10].upper()}",
+                        public_token=uuid.uuid4(),
+                        notes="Imported from Excel",
+                    ))
+                invoice.created_at = timezone.make_aware(datetime.combine(issue_dt, datetime.min.time()))
+                invoices_to_backdate.append(invoice)
+            if inv_line_objs:
+                InvoiceLineItem.objects.bulk_create(inv_line_objs, batch_size=500)
+            if inv_pay_objs:
+                InvoicePayment.objects.bulk_create(inv_pay_objs, batch_size=500)
+            if invoices_to_backdate:
+                Invoice.objects.bulk_update(invoices_to_backdate, ["created_at"], batch_size=500)
+
+        # Batch-create Purchase Orders
+        po_objs: list[PurchaseOrder] = []
+        po_pairs: list[tuple[PurchaseOrder, dict, date]] = []
         for po_data in plan["planned_pos"]:
-            vend = _get_or_create_vendor(po_data["party_name"]) if po_data["party_name"] else _get_or_create_vendor("General Supplier")
+            vend = _stage_vendor(po_data["party_name"] or "General Supplier")
             issue_dt = po_data["date"] or timezone.localdate()
             subtotal, tax_amt, _ = _compute_subtotal_and_tax(po_data["lines"])
             po_total = po_data["total"].quantize(TWO_DP) if po_data["total"] > 0 else (subtotal + tax_amt).quantize(TWO_DP)
-            po = PurchaseOrder.objects.create(
+            po = PurchaseOrder(
                 company=company,
                 vendor=vend,
                 assigned_to=actor_user,
                 po_number=po_data["ref_no"][:50],
+                public_token=uuid.uuid4(),
                 issue_date=issue_dt,
                 expected_delivery_date=po_data.get("due_date"),
                 status=PurchaseOrder.Status.SENT,
@@ -1937,72 +2084,140 @@ def execute_vyapar_import(company, files, *, actor_user, include_salaries: bool 
                 total_amount=po_total,
                 notes=po_data.get("description") or "Imported from Excel",
             )
-            for ln in po_data["lines"]:
-                PurchaseOrderItem.objects.create(
-                    purchase_order=po,
-                    description=ln["item_name"][:500],
-                    quantity=Decimal(str(ln["quantity"])),
-                    unit_price=ln["unit_price"],
-                    tax_rate=ln.get("tax_rate") or Decimal("0.00"),
-                )
-            PurchaseOrder.objects.filter(pk=po.pk).update(
-                created_at=timezone.make_aware(datetime.combine(issue_dt, datetime.min.time()))
-            )
+            po_objs.append(po)
+            po_pairs.append((po, po_data, issue_dt))
             created_pos += 1
 
-        # Create Bills (Purchases & Purchase FA) + BillPayments
+        if po_objs:
+            PurchaseOrder.objects.bulk_create(po_objs, batch_size=500)
+            po_line_objs: list[PurchaseOrderItem] = []
+            pos_to_backdate: list[PurchaseOrder] = []
+            for po, po_data, issue_dt in po_pairs:
+                for ln in po_data["lines"]:
+                    qty_dec = Decimal(str(ln["quantity"]))
+                    po_line_objs.append(PurchaseOrderItem(
+                        purchase_order=po,
+                        description=ln["item_name"][:500],
+                        quantity=qty_dec,
+                        unit_price=ln["unit_price"],
+                        tax_rate=ln.get("tax_rate") or Decimal("0.00"),
+                        total=(qty_dec * Decimal(str(ln["unit_price"]))).quantize(TWO_DP, rounding=ROUND_HALF_UP),
+                    ))
+                po.created_at = timezone.make_aware(datetime.combine(issue_dt, datetime.min.time()))
+                pos_to_backdate.append(po)
+            if po_line_objs:
+                PurchaseOrderItem.objects.bulk_create(po_line_objs, batch_size=500)
+            if pos_to_backdate:
+                PurchaseOrder.objects.bulk_update(pos_to_backdate, ["created_at"], batch_size=500)
+
+        # Batch-create Bills (Purchases & Purchase FA) + BillPayments
+        existing_bill_nums = set(
+            Bill.objects.filter(company=company, bill_number__startswith="BILL-").values_list("bill_number", flat=True)
+        )
+        highest_bill_seq = 0
+        for bn in existing_bill_nums:
+            m = re.match(r"^BILL-(\d+)$", bn or "")
+            if m:
+                highest_bill_seq = max(highest_bill_seq, int(m.group(1)))
+
+        bill_objs: list[Bill] = []
+        bill_pairs: list[tuple[Bill, dict, date, Decimal]] = []
         for b_data in plan["planned_bills"]:
-            vend = _get_or_create_vendor(
-                b_data["party_name"], b_data["phone"], b_data["gstin"]
-            ) if b_data["party_name"] else _get_or_create_vendor("Cash Supplier")
+            vend = (
+                _stage_vendor(b_data["party_name"], b_data["phone"], b_data["gstin"])
+                if b_data["party_name"] else _stage_vendor("Cash Supplier")
+            )
+            highest_bill_seq += 1
+            bill_num = f"BILL-{highest_bill_seq:05d}"
+            while bill_num in existing_bill_nums:
+                highest_bill_seq += 1
+                bill_num = f"BILL-{highest_bill_seq:05d}"
+            existing_bill_nums.add(bill_num)
+
             bill_dt = b_data["date"] or timezone.localdate()
             due_dt = b_data["due_date"]
             paid_amt = b_data["paid"].quantize(TWO_DP)
-            tot_amt = b_data["total"].quantize(TWO_DP)
             v_gstin = b_data.get("gstin") or (vend.tax_id or "")
+            supply_type = _detect_supply_type(company, v_gstin)
+            tax_fields = _calc_tax_split(
+                b_data["lines"],
+                tax_regime=default_tax_regime,
+                supply_type=supply_type,
+                round_off=b_data.get("round_off") or Decimal("0.00"),
+            )
+            payable = tax_fields["total"]
+            recorded_paid = (min(paid_amt, payable) if payable > 0 else paid_amt) if paid_amt > 0 else Decimal("0.00")
+            due_amt = max(payable - recorded_paid, Decimal("0.00"))
+            if payable > 0 and due_amt == Decimal("0.00"):
+                b_status = Bill.Status.PAID
+            elif recorded_paid > Decimal("0.00"):
+                b_status = Bill.Status.PARTIAL
+            else:
+                b_status = Bill.Status.OPEN
 
-            bill = Bill.objects.create(
+            bill = Bill(
                 company=company,
                 vendor=vend,
-                bill_number=Bill.next_bill_number(company),
+                bill_number=bill_num,
                 vendor_reference=b_data["vendor_ref"][:100],
                 bill_date=bill_dt,
                 due_date=due_dt,
                 category=_map_bill_category(b_data["lines"], is_fixed_asset=b_data["is_fixed_asset"]),
-                status=Bill.Status.OPEN,
+                status=b_status,
                 currency=currency,
                 tax_regime=default_tax_regime,
                 vendor_tax_id=v_gstin[:30],
-                supply_type=_detect_supply_type(company, v_gstin),
-                round_off=b_data.get("round_off") or Decimal("0.00"),
+                supply_type=supply_type,
+                subtotal=tax_fields["subtotal"],
+                taxable_amount=tax_fields["subtotal"],
+                cgst_amount=tax_fields["cgst_amount"],
+                sgst_amount=tax_fields["sgst_amount"],
+                igst_amount=tax_fields["igst_amount"],
+                tax_amount=tax_fields["tax_amount"],
+                round_off=tax_fields["round_off"],
+                total_amount=tax_fields["total"],
+                net_payable=payable,
+                amount_paid=recorded_paid,
+                amount_due=due_amt,
                 notes=b_data.get("description") or ("Imported Fixed Asset Purchase" if b_data["is_fixed_asset"] else "Imported Purchase"),
             )
-            for ln in b_data["lines"]:
-                BillItem.objects.create(
-                    bill=bill,
-                    description=ln["item_name"][:500],
-                    hsn_sac_code=(ln.get("hsn_sac_code") or "")[:20],
-                    quantity=Decimal(str(ln["quantity"])),
-                    unit_price=ln["unit_price"],
-                    tax_rate=ln.get("tax_rate") or Decimal("0.00"),
-                )
-            bill.recalculate_totals()
-            bill.save()
-
-            if paid_amt > 0:
-                payable = Decimal(str(bill.net_payable or bill.total_amount or tot_amt))
-                BillPayment.objects.create(
-                    bill=bill,
-                    amount=min(paid_amt, payable) if payable > 0 else paid_amt,
-                    payment_date=bill_dt,
-                    payment_method=_map_bill_payment_method(b_data.get("payment_type", "")),
-                    transaction_id=b_data["vendor_ref"][:255],
-                    notes=f"Imported from Excel ({b_data.get('payment_type') or 'Paid'})",
-                    created_by=actor_user,
-                )
+            bill_objs.append(bill)
+            bill_pairs.append((bill, b_data, bill_dt, recorded_paid))
             created_bills += 1
 
-        # Create Expenses
+        if bill_objs:
+            Bill.objects.bulk_create(bill_objs, batch_size=500)
+            bill_item_objs: list[BillItem] = []
+            bill_pay_objs: list[BillPayment] = []
+            for bill, b_data, bill_dt, recorded_paid in bill_pairs:
+                for ln in b_data["lines"]:
+                    qty_dec = Decimal(str(ln["quantity"]))
+                    bill_item_objs.append(BillItem(
+                        bill=bill,
+                        description=ln["item_name"][:500],
+                        hsn_sac_code=(ln.get("hsn_sac_code") or "")[:20],
+                        quantity=qty_dec,
+                        unit_price=ln["unit_price"],
+                        tax_rate=ln.get("tax_rate") or Decimal("0.00"),
+                        total=(qty_dec * Decimal(str(ln["unit_price"]))).quantize(TWO_DP, rounding=ROUND_HALF_UP),
+                    ))
+                if recorded_paid > 0:
+                    bill_pay_objs.append(BillPayment(
+                        bill=bill,
+                        amount=recorded_paid,
+                        payment_date=bill_dt,
+                        payment_method=_map_bill_payment_method(b_data.get("payment_type", "")),
+                        transaction_id=b_data["vendor_ref"][:255],
+                        notes=f"Imported from Excel ({b_data.get('payment_type') or 'Paid'})",
+                        created_by=actor_user,
+                    ))
+            if bill_item_objs:
+                BillItem.objects.bulk_create(bill_item_objs, batch_size=500)
+            if bill_pay_objs:
+                BillPayment.objects.bulk_create(bill_pay_objs, batch_size=500)
+
+        # Batch-create Expenses
+        expense_objs: list[ExpenseClaim] = []
         for ex_data in plan["planned_expenses"]:
             spender_user = ex_data["matched_user"] or actor_user
             merchant_label = (
@@ -2017,7 +2232,8 @@ def execute_vyapar_import(company, files, *, actor_user, include_salaries: bool 
             if ex_data["description"]:
                 notes_parts.append(ex_data["description"])
 
-            ExpenseClaim.objects.create(
+            expense_objs.append(ExpenseClaim(
+                id=uuid.uuid4(),
                 user=spender_user,
                 company=company,
                 title=ex_data["title"][:255],
@@ -2031,8 +2247,11 @@ def execute_vyapar_import(company, files, *, actor_user, include_salaries: bool 
                 status=ex_data["status"],
                 external_ref=ex_data["external_ref"][:120],
                 settled_at=ex_data["date"] if ex_data["status"] == ExpenseClaim.Status.SETTLED else None,
-            )
+            ))
             created_expenses += 1
+
+        if expense_objs:
+            ExpenseClaim.objects.bulk_create(expense_objs, batch_size=500)
 
     return {
         "company": {"id": str(company.id), "name": company.name},
