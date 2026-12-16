@@ -587,37 +587,37 @@ class InvoiceSettings(models.Model):
 
     # Numbering
     invoice_prefix = models.CharField(max_length=20, default="INV")
-    invoice_separator = models.CharField(max_length=5, default="-")
+    invoice_separator = models.CharField(max_length=5, default="-", blank=True)
     invoice_digits = models.PositiveIntegerField(default=5)
 
     credit_note_prefix = models.CharField(max_length=20, default="CN")
-    credit_note_separator = models.CharField(max_length=5, default="-")
+    credit_note_separator = models.CharField(max_length=5, default="-", blank=True)
     credit_note_digits = models.PositiveIntegerField(default=5)
 
     estimate_prefix = models.CharField(max_length=20, default="EST")
-    estimate_separator = models.CharField(max_length=5, default="-")
+    estimate_separator = models.CharField(max_length=5, default="-", blank=True)
     estimate_digits = models.PositiveIntegerField(default=5)
 
     estimate_request_prefix = models.CharField(max_length=20, default="ESTREQ")
-    estimate_request_separator = models.CharField(max_length=5, default="-")
+    estimate_request_separator = models.CharField(max_length=5, default="-", blank=True)
     estimate_request_digits = models.PositiveIntegerField(default=5)
 
     order_prefix = models.CharField(max_length=20, default="ORD")
-    order_separator = models.CharField(max_length=5, default="-")
+    order_separator = models.CharField(max_length=5, default="-", blank=True)
     order_digits = models.PositiveIntegerField(default=5)
 
     proposal_prefix = models.CharField(max_length=20, default="PROP")
-    proposal_separator = models.CharField(max_length=5, default="-")
+    proposal_separator = models.CharField(max_length=5, default="-", blank=True)
     proposal_digits = models.PositiveIntegerField(default=5)
 
     purchase_order_prefix = models.CharField(max_length=20, default="PO")
-    purchase_order_separator = models.CharField(max_length=5, default="-")
+    purchase_order_separator = models.CharField(max_length=5, default="-", blank=True)
     purchase_order_digits = models.PositiveIntegerField(default=5)
     purchase_order_terms = models.TextField(default="Please supply the items listed above.", blank=True)
     purchase_order_delivery_address = models.TextField(blank=True, null=True, help_text="Default delivery address for POs")
 
     bill_prefix = models.CharField(max_length=20, default="BILL")
-    bill_separator = models.CharField(max_length=5, default="-")
+    bill_separator = models.CharField(max_length=5, default="-", blank=True)
     bill_digits = models.PositiveIntegerField(default=5)
 
     # Templates

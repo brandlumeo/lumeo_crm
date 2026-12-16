@@ -1,8 +1,8 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useInvoices, useCreateInvoice, useUpdateInvoice, useDeleteInvoice, useCustomerPage, useDealPage, useCurrentCompany, useAddInvoicePayment, useUpdateInvoicePayment, useDeleteInvoicePayment, useUnits, useInvoiceNumberAvailability } from "@/lib/queries";
-import { downloadInvoicePdf, downloadReceiptPdf } from "@/lib/api";
+import { downloadInvoicePdf, downloadReceiptPdf, fetchNextInvoiceNumber } from "@/lib/api";
 import { FileText, Plus, Search, Loader2, Copy, Check, ExternalLink, Download, Trash2, DollarSign, Edit2, Receipt, CheckCircle2, Clock, AlertCircle, Wallet, X, Truck } from "lucide-react";
 import Link from "next/link";
 import { toast } from "sonner";
@@ -120,6 +120,23 @@ export default function InvoicesPage() {
     invoices
   );
   const isInvoiceNumberMissing = Boolean(editInvoiceId && !newInvoice.invoice_number.trim());
+
+  useEffect(() => {
+    if (!isModalOpen || editInvoiceId) return;
+    let cancelled = false;
+    fetchNextInvoiceNumber()
+      .then((nextNum) => {
+        if (!cancelled && nextNum) {
+          setNewInvoice((prev) =>
+            prev.invoice_number.trim() ? prev : { ...prev, invoice_number: nextNum }
+          );
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [isModalOpen, editInvoiceId]);
 
   const { kpis, counts, filteredInvoices } = useMemo(() => {
     let totalBilled = 0;
@@ -809,14 +826,14 @@ export default function InvoicesPage() {
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="sm:col-span-2">
                   <label className="block text-sm font-medium text-ink mb-1.5">
-                    Invoice Number {editInvoiceId ? "*" : "(Optional)"}
+                    Invoice Number {editInvoiceId ? "*" : "(Auto-loaded)"}
                   </label>
                   <div className="relative">
                     <input
                       type="text"
                       required={Boolean(editInvoiceId)}
                       maxLength={50}
-                      placeholder={editInvoiceId ? "e.g. INV-00004" : "Auto-generated if left blank (e.g. INV-00005)"}
+                      placeholder={editInvoiceId ? "Enter invoice number" : "Auto-loaded next number"}
                       value={newInvoice.invoice_number}
                       onChange={(e) => setNewInvoice({ ...newInvoice, invoice_number: e.target.value })}
                       className={`w-full px-3 py-2 bg-bone border rounded-md text-sm font-mono outline-none transition-colors ${

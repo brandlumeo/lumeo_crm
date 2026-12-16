@@ -147,6 +147,7 @@ import {
   deleteQuoteTemplate,
   fetchInvoices,
   checkInvoiceNumber,
+  checkQuoteNumber,
   getInvoice,
   createInvoice,
   updateInvoice,
@@ -1410,19 +1411,22 @@ export function useUpdateInvoice() {
   });
 }
 
-export function useInvoiceNumberAvailability(
+function useDocumentNumberAvailability(
   rawNumber: string,
+  numberField: "invoice_number" | "quote_number",
+  checkFn: (num: string, excludeId?: number | null) => Promise<{ available: boolean; detail: string }>,
+  duplicateLabel: string,
   excludeId?: number | null,
   enabled = true,
-  existingInvoices: any[] = []
+  existingDocs: any[] = []
 ) {
   const trimmed = rawNumber.trim();
   const localMatch = Boolean(
     trimmed &&
-      existingInvoices.some(
-        (inv) =>
-          (inv?.invoice_number || "").trim().toLowerCase() === trimmed.toLowerCase() &&
-          inv?.id !== excludeId
+      existingDocs.some(
+        (doc) =>
+          (doc?.[numberField] || "").trim().toLowerCase() === trimmed.toLowerCase() &&
+          doc?.id !== excludeId
       )
   );
 
@@ -1444,7 +1448,7 @@ export function useInvoiceNumberAvailability(
     setIsChecking(true);
     const timer = setTimeout(async () => {
       try {
-        const res = await checkInvoiceNumber(trimmed, excludeId);
+        const res = await checkFn(trimmed, excludeId);
         if (!cancelled) {
           setRemoteResult({
             checkedValue: trimmed.toLowerCase(),
@@ -1463,7 +1467,7 @@ export function useInvoiceNumberAvailability(
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [trimmed, excludeId, enabled, localMatch]);
+  }, [trimmed, excludeId, enabled, localMatch, checkFn]);
 
   const remoteDuplicate =
     Boolean(trimmed) &&
@@ -1472,10 +1476,44 @@ export function useInvoiceNumberAvailability(
 
   const isDuplicate = localMatch || remoteDuplicate;
   const errorMessage = isDuplicate
-    ? remoteResult?.detail || `Invoice number '${trimmed}' already exists.`
+    ? remoteResult?.detail || `${duplicateLabel} '${trimmed}' already exists.`
     : "";
 
   return { isDuplicate, isChecking, errorMessage };
+}
+
+export function useInvoiceNumberAvailability(
+  rawNumber: string,
+  excludeId?: number | null,
+  enabled = true,
+  existingInvoices: any[] = []
+) {
+  return useDocumentNumberAvailability(
+    rawNumber,
+    "invoice_number",
+    checkInvoiceNumber,
+    "Invoice number",
+    excludeId,
+    enabled,
+    existingInvoices
+  );
+}
+
+export function useQuoteNumberAvailability(
+  rawNumber: string,
+  excludeId?: number | null,
+  enabled = true,
+  existingQuotes: any[] = []
+) {
+  return useDocumentNumberAvailability(
+    rawNumber,
+    "quote_number",
+    checkQuoteNumber,
+    "Quote number",
+    excludeId,
+    enabled,
+    existingQuotes
+  );
 }
 
 export function useDeleteInvoice() {

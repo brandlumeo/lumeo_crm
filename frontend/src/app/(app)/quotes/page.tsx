@@ -6,9 +6,10 @@ import { useSearchParams } from "next/navigation";
 import { 
   useQuotes, useCreateQuote, useUpdateQuote, useDeleteQuote, 
   useCustomerPage, useDealPage, useLeadPage, useCurrentCompany, useUnits,
-  useQuoteTemplates, useCreateQuoteTemplate, useDeleteQuoteTemplate 
+  useQuoteTemplates, useCreateQuoteTemplate, useDeleteQuoteTemplate,
+  useQuoteNumberAvailability 
 } from "@/lib/queries";
-import { downloadQuotePdf, openQuotePdfInNewTab } from "@/lib/api";
+import { downloadQuotePdf, fetchNextQuoteNumber, openQuotePdfInNewTab } from "@/lib/api";
 import { 
   FileText, Plus, Search, Loader2, Copy, Check, ExternalLink, Download, 
   Trash2, Edit2, Eye, Sparkles, Building2, User, Calendar, Clock, 
@@ -118,6 +119,7 @@ function QuotesPageContent() {
   const [clientName, setClientName] = useState("");
   const [clientAddress, setClientAddress] = useState("");
   const [clientPhone, setClientPhone] = useState("");
+  const [quoteNumber, setQuoteNumber] = useState("");
   const [title, setTitle] = useState("");
   const [duration, setDuration] = useState("1 Month");
   const [validUntil, setValidUntil] = useState("");
@@ -353,6 +355,7 @@ function QuotesPageContent() {
     setClientName("");
     setClientAddress("");
     setClientPhone("");
+    setQuoteNumber("");
     setTitle("");
     setDuration("1 Month");
     setValidUntil("");
@@ -385,6 +388,7 @@ function QuotesPageContent() {
     setClientName(quote.client_name || quote.customer_details?.name || quote.lead_details?.name || "");
     setClientAddress(quote.client_address || quote.customer_details?.address || "");
     setClientPhone(quote.client_phone || quote.customer_details?.phone || quote.lead_details?.mobile || "");
+    setQuoteNumber(quote.quote_number || "");
     setTitle(quote.title || "");
     setDuration(quote.duration || "1 Month");
     setValidUntil(quote.valid_until || "");
@@ -405,9 +409,40 @@ function QuotesPageContent() {
     setIsModalOpen(true);
   };
 
+  const quoteNumberCheck = useQuoteNumberAvailability(
+    quoteNumber,
+    editQuoteId,
+    isModalOpen,
+    quotes
+  );
+  const isQuoteNumberMissing = Boolean(editQuoteId && !quoteNumber.trim());
+
+  useEffect(() => {
+    if (!isModalOpen || editQuoteId) return;
+    let cancelled = false;
+    fetchNextQuoteNumber()
+      .then((nextNum) => {
+        if (!cancelled && nextNum) {
+          setQuoteNumber((prev) => (prev.trim() ? prev : nextNum));
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [isModalOpen, editQuoteId]);
+
   // Submit quote
   const handleSave = (e: React.FormEvent) => {
     e.preventDefault();
+    if (quoteNumberCheck.isDuplicate) {
+      toast.error(quoteNumberCheck.errorMessage || "Quote number already exists.");
+      return;
+    }
+    if (isQuoteNumberMissing) {
+      toast.error("Quote number cannot be blank.");
+      return;
+    }
     if (!title.trim()) {
       toast.error("Please provide a Quotation Title");
       return;
@@ -418,7 +453,9 @@ function QuotesPageContent() {
       return;
     }
 
+    const trimmedQuoteNumber = quoteNumber.trim();
     const payload: any = {
+      ...(trimmedQuoteNumber ? { quote_number: trimmedQuoteNumber } : {}),
       title,
       duration,
       currency,
@@ -451,7 +488,11 @@ function QuotesPageContent() {
           setIsModalOpen(false);
           resetForm();
         },
-        onError: () => toast.error("Failed to update quotation")
+        onError: (err: any) => {
+          const data = err?.response?.data;
+          const numErr = Array.isArray(data?.quote_number) ? data.quote_number[0] : data?.quote_number;
+          toast.error(numErr || "Failed to update quotation");
+        }
       });
     } else {
       createMutation.mutate(payload, {
@@ -460,7 +501,11 @@ function QuotesPageContent() {
           setIsModalOpen(false);
           resetForm();
         },
-        onError: () => toast.error("Failed to create quotation")
+        onError: (err: any) => {
+          const data = err?.response?.data;
+          const numErr = Array.isArray(data?.quote_number) ? data.quote_number[0] : data?.quote_number;
+          toast.error(numErr || "Failed to create quotation");
+        }
       });
     }
   };
@@ -1004,6 +1049,35 @@ function QuotesPageContent() {
 
                   {/* Proposal Metadata */}
                   <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4">
+                    <div className="sm:col-span-2 md:col-span-4">
+                      <label className="block text-xs font-bold uppercase text-ink mb-1.5">
+                        Quote Number {editQuoteId ? "*" : "(Auto-loaded)"}
+                      </label>
+                      <div className="relative">
+                        <input
+                          type="text"
+                          required={Boolean(editQuoteId)}
+                          maxLength={50}
+                          value={quoteNumber}
+                          onChange={(e) => setQuoteNumber(e.target.value)}
+                          placeholder={editQuoteId ? "Enter quote number" : "Auto-loaded next number"}
+                          className={`w-full px-3 py-2 bg-bone border rounded-lg text-sm font-mono outline-none transition-colors ${
+                            quoteNumberCheck.isDuplicate || isQuoteNumberMissing
+                              ? "border-rose-500 focus:border-rose-600 text-rose-700"
+                              : "border-line focus:border-ink"
+                          }`}
+                        />
+                        {quoteNumberCheck.isChecking && (
+                          <Loader2 className="w-4 h-4 animate-spin text-muted absolute right-3 top-1/2 -translate-y-1/2" />
+                        )}
+                      </div>
+                      {quoteNumberCheck.isDuplicate ? (
+                        <p className="text-xs text-rose-600 mt-1 font-medium">{quoteNumberCheck.errorMessage}</p>
+                      ) : isQuoteNumberMissing ? (
+                        <p className="text-xs text-rose-600 mt-1 font-medium">Quote number cannot be blank.</p>
+                      ) : null}
+                    </div>
+
                     <div className="sm:col-span-2">
                       <label className="block text-xs font-bold uppercase text-ink mb-1.5">Quotation / Package Title *</label>
                       <input
@@ -1550,7 +1624,7 @@ function QuotesPageContent() {
                   </button>
                   <button
                     type="submit"
-                    disabled={createMutation.isPending || updateMutation.isPending}
+                    disabled={createMutation.isPending || updateMutation.isPending || quoteNumberCheck.isDuplicate || isQuoteNumberMissing}
                     className="px-5 py-2 bg-[#55B334] hover:bg-[#499e2b] text-white rounded-lg text-xs font-bold shadow-sm transition-all flex items-center justify-center gap-1.5 w-full sm:w-auto disabled:opacity-50"
                   >
                     {(createMutation.isPending || updateMutation.isPending) && (

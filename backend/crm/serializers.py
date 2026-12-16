@@ -863,6 +863,7 @@ class DocumentCurrencyMixin:
 
 
 class QuoteSerializer(SalesTaxSerializerMixin, DocumentCurrencyMixin, CompanyScopedSerializer):
+    quote_number = serializers.CharField(max_length=50, required=False, allow_blank=True)
     items = QuoteLineItemSerializer(many=True, required=False)
     deal_details = DealSerializer(source='deal', read_only=True)
     customer_details = CustomerSerializer(source='customer', read_only=True)
@@ -926,42 +927,41 @@ class QuoteSerializer(SalesTaxSerializerMixin, DocumentCurrencyMixin, CompanySco
             "lead_details",
             "settings",
         )
-        read_only_fields = ("id", "quote_number", "subtotal", "tax_amount", "total", "created_at", "updated_at", "public_token", *SalesTaxSerializerMixin.SALES_TAX_READ_ONLY)
+        read_only_fields = ("id", "subtotal", "tax_amount", "total", "created_at", "updated_at", "public_token", *SalesTaxSerializerMixin.SALES_TAX_READ_ONLY)
+
+    def validate_quote_number(self, value):
+        cleaned = (value or "").strip()
+        if self.instance is not None and not cleaned:
+            raise serializers.ValidationError("Quote number cannot be blank.")
+        if cleaned:
+            qs = Quote.objects.filter(quote_number__iexact=cleaned)
+            if self.instance is not None:
+                qs = qs.exclude(pk=self.instance.pk)
+            if qs.exists():
+                raise serializers.ValidationError(f"Quote number '{cleaned}' already exists.")
+        return cleaned
 
     def create(self, validated_data):
+        from django.db import IntegrityError
+        from .numbering import next_available_document_number
+
         items_data = validated_data.pop("items", [])
-        
-        # Auto generate quote number
-        user = self.context.get("request").user
-        prefix = "QT"
-        separator = "-"
-        digits = 5
-        if user and hasattr(user, "company"):
-            try:
-                settings = user.company.invoice_settings
-                prefix = settings.estimate_prefix or "QT"
-                separator = settings.invoice_separator or "-"
-                digits = settings.invoice_digits or 5
-            except Exception:
-                pass
-                
-        from .models import Quote
-        company = user.company if hasattr(user, "company") else None
-        base_count = Quote.objects.filter(company=company).count() if company else 0
-        
-        # Prevent double separators if prefix already includes it
-        if separator and prefix.endswith(separator):
-            prefix = prefix[:-len(separator)]
-            
-        while True:
-            next_number = str(base_count + 1).zfill(digits)
-            test_number = f"{prefix}{separator}{next_number}"
-            if not Quote.objects.filter(quote_number=test_number).exists():
-                validated_data["quote_number"] = test_number
-                break
-            base_count += 1
-        
-        quote = super().create(validated_data)
+        request = self.context.get("request")
+        user = getattr(request, "user", None)
+        company = validated_data.get("company") or (user.company if user and hasattr(user, "company") else None)
+
+        custom_number = (validated_data.get("quote_number") or "").strip()
+        if custom_number:
+            validated_data["quote_number"] = custom_number
+        else:
+            validated_data["quote_number"] = next_available_document_number(company, "quote")
+
+        try:
+            quote = super().create(validated_data)
+        except IntegrityError:
+            raise serializers.ValidationError(
+                {"quote_number": f"Quote number '{validated_data.get('quote_number')}' already exists."}
+            )
         
         for item_data in items_data:
             QuoteLineItem.objects.create(quote=quote, **item_data)
@@ -987,9 +987,15 @@ class QuoteSerializer(SalesTaxSerializerMixin, DocumentCurrencyMixin, CompanySco
                 from rest_framework.exceptions import ValidationError
                 raise ValidationError({"detail": "This Quote is approved and locked. You must unlock it before editing."})
                 
+        from django.db import IntegrityError
         items_data = validated_data.pop("items", None)
         instance._old_status = instance.status
-        quote = super().update(instance, validated_data)
+        try:
+            quote = super().update(instance, validated_data)
+        except IntegrityError:
+            raise serializers.ValidationError(
+                {"quote_number": f"Quote number '{validated_data.get('quote_number', instance.quote_number)}' already exists."}
+            )
         
         if items_data is not None:
             # Simple replace strategy for line items
@@ -1170,27 +1176,13 @@ class InvoiceSerializer(SalesTaxSerializerMixin, DocumentCurrencyMixin, CompanyS
 
     def create(self, validated_data):
         from django.db import IntegrityError
+        from .numbering import next_available_document_number
+
         items_data = validated_data.pop("items", [])
-        
-        # Auto generate invoice number if not explicitly provided
         request = self.context.get("request")
         user = getattr(request, "user", None)
-        prefix = "INV"
-        separator = "-"
-        digits = 5
-        if user and hasattr(user, "company"):
-            try:
-                settings = user.company.invoice_settings
-                prefix = settings.invoice_prefix or "INV"
-                separator = settings.invoice_separator or "-"
-                digits = settings.invoice_digits or 5
-            except Exception:
-                pass
-                
-        # Count existing invoices to generate next number
-        from .models import Invoice
         company = validated_data.get("company") or (user.company if user and hasattr(user, "company") else None)
-        
+
         if company:
             from datetime import date, timedelta
             try:
@@ -1208,23 +1200,8 @@ class InvoiceSerializer(SalesTaxSerializerMixin, DocumentCurrencyMixin, CompanyS
         if custom_number:
             validated_data["invoice_number"] = custom_number
         else:
-            base_count = Invoice.objects.filter(company=company).count() if company else 0
-            
-            # Prevent double separators if prefix already includes it
-            if separator and prefix.endswith(separator):
-                prefix = prefix[:-len(separator)]
-                
-            while True:
-                next_number = str(base_count + 1).zfill(digits)
-                test_number = f"{prefix}{separator}{next_number}"
-                dup_qs = Invoice.objects.filter(invoice_number__iexact=test_number)
-                if company is not None:
-                    dup_qs = dup_qs.filter(company=company)
-                if not dup_qs.exists():
-                    validated_data["invoice_number"] = test_number
-                    break
-                base_count += 1
-        
+            validated_data["invoice_number"] = next_available_document_number(company, "invoice")
+
         try:
             invoice = super().create(validated_data)
         except IntegrityError:

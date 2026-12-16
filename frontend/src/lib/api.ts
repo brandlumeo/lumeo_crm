@@ -916,6 +916,26 @@ export async function checkInvoiceNumber(invoiceNumber: string, excludeId?: numb
   return data;
 }
 
+export async function fetchNextInvoiceNumber() {
+  const { data } = await api.get<{ next_number: string }>(`${endpoints.invoices}next-number/`);
+  return data.next_number;
+}
+
+export async function checkQuoteNumber(quoteNumber: string, excludeId?: number | null) {
+  const params: Record<string, string | number> = { quote_number: quoteNumber };
+  if (excludeId) params.exclude_id = excludeId;
+  const { data } = await api.get<{ available: boolean; quote_number: string; detail: string }>(
+    `${endpoints.quotes}check-number/`,
+    { params }
+  );
+  return data;
+}
+
+export async function fetchNextQuoteNumber() {
+  const { data } = await api.get<{ next_number: string }>(`${endpoints.quotes}next-number/`);
+  return data.next_number;
+}
+
 export async function createInvoice(payload: InvoiceInput) {
   const { data } = await api.post<Invoice>(endpoints.invoices, payload);
   return data;

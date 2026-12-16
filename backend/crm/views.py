@@ -1783,6 +1783,28 @@ class QuoteViewSet(CompanyScopedModelViewSet):
             queryset = queryset.filter(customer_id=customer_id)
         return queryset
 
+    @action(detail=False, methods=['get'], url_path='next-number')
+    def next_number(self, request):
+        from .numbering import next_available_document_number
+        company = getattr(request.user, "company", None)
+        return Response({"next_number": next_available_document_number(company, "quote")})
+
+    @action(detail=False, methods=['get'], url_path='check-number')
+    def check_number(self, request):
+        raw_number = (request.query_params.get("quote_number") or "").strip()
+        exclude_id = request.query_params.get("exclude_id")
+        if not raw_number:
+            return Response({"available": True, "quote_number": "", "detail": ""})
+        qs = Quote.objects.filter(quote_number__iexact=raw_number)
+        if exclude_id and str(exclude_id).isdigit():
+            qs = qs.exclude(pk=int(exclude_id))
+        exists = qs.exists()
+        return Response({
+            "available": not exists,
+            "quote_number": raw_number,
+            "detail": f"Quote number '{raw_number}' already exists." if exists else "",
+        })
+
     @action(detail=True, methods=['get'])
     def pdf(self, request, pk=None):
         quote = self.get_object()
@@ -1834,6 +1856,12 @@ class InvoiceViewSet(CompanyScopedModelViewSet):
         if customer_id:
             queryset = queryset.filter(customer_id=customer_id)
         return queryset
+
+    @action(detail=False, methods=['get'], url_path='next-number')
+    def next_number(self, request):
+        from .numbering import next_available_document_number
+        company = getattr(request.user, "company", None)
+        return Response({"next_number": next_available_document_number(company, "invoice")})
 
     @action(detail=False, methods=['get'], url_path='check-number')
     def check_number(self, request):

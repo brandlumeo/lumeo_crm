@@ -357,7 +357,10 @@ export function FinanceSettingsForm() {
   };
 
   const generatePreview = (prefix: string, separator: string, digits: number) => {
-    let cleanPrefix = prefix || "";
+    const year = new Date().getFullYear();
+    let cleanPrefix = (prefix || "")
+      .replace(/\{YYYY\}/g, String(year))
+      .replace(/\{YY\}/g, String(year).slice(-2));
     if (separator && cleanPrefix.endsWith(separator)) {
       cleanPrefix = cleanPrefix.slice(0, -separator.length);
     }
