@@ -1270,7 +1270,7 @@ class PublicInvoicePaymentSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = InvoicePayment
-        fields = ("id", "amount", "payment_date", "payment_method", "reference")
+        fields = ("id", "amount", "payment_date", "payment_method", "transaction_id", "receipt_number")
 
     def to_representation(self, instance):
         data = super().to_representation(instance)
