@@ -1143,8 +1143,10 @@ class SaasTenantDataImportView(SaasBaseView):
                 "data.import",
                 (
                     f"Imported financial Excel data into {company.name}: "
-                    f"{imp['customers']} customers, {imp['invoices']} invoices, "
-                    f"{imp['quotes']} quotes, {imp['expenses']} expenses "
+                    f"{imp['customers']} customers, {imp.get('vendors', 0)} vendors, "
+                    f"{imp.get('products', 0)} products, {imp['invoices']} invoices, "
+                    f"{imp['quotes']} quotes, {imp.get('bills', 0)} bills, "
+                    f"{imp.get('purchase_orders', 0)} purchase orders, {imp['expenses']} expenses "
                     f"({imp['duplicates_skipped']} duplicates skipped)"
                 ),
                 company=company,

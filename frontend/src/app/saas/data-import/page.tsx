@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
 import {
-  AlertTriangle, Building2, CheckCircle2, FileSpreadsheet, Info, Lock, ShieldCheck, Trash2, Upload, Users,
+  AlertTriangle, Building2, CheckCircle2, FileSpreadsheet, Info, ShieldCheck, Trash2, Upload, Users,
 } from "lucide-react";
 import { inr, saasApi, type DataImportCommitResult, type DataImportPreviewResult, type TenantRow } from "@/lib/saas";
 import { Badge, Button, Kpi, PageHeader, Panel, Select, Table, Td, Th } from "@/components/saas/ui";
@@ -32,14 +32,18 @@ export default function SaasDataImportPage() {
 
   const [selectedTenantId, setSelectedTenantId] = useState<string>("");
   useEffect(() => {
-    if (brandlumeoTenant && !selectedTenantId) {
-      setSelectedTenantId(brandlumeoTenant.id);
+    if (!selectedTenantId) {
+      if (brandlumeoTenant) {
+        setSelectedTenantId(brandlumeoTenant.id);
+      } else if (tenants.length > 0) {
+        setSelectedTenantId(tenants[0].id);
+      }
     }
-  }, [brandlumeoTenant, selectedTenantId]);
+  }, [brandlumeoTenant, tenants, selectedTenantId]);
 
   const targetTenant = useMemo(
-    () => tenants.find((t: TenantRow) => t.id === selectedTenantId) || brandlumeoTenant || null,
-    [tenants, selectedTenantId, brandlumeoTenant]
+    () => tenants.find((t: TenantRow) => t.id === selectedTenantId) || null,
+    [tenants, selectedTenantId]
   );
 
   const [files, setFiles] = useState<File[]>([]);
@@ -81,7 +85,7 @@ export default function SaasDataImportPage() {
       setCommitted(res);
       setPreview(null);
       toast.success(
-        `Imported ${res.imported.invoices} invoices, ${res.imported.quotes} quotes, ${res.imported.expenses} expenses into ${res.company.name}`
+        `Imported ${res.imported.customers} customers, ${res.imported.vendors} vendors, ${res.imported.products} products, ${res.imported.invoices} invoices, ${res.imported.quotes} quotes, ${res.imported.bills} bills, ${res.imported.expenses} expenses into ${res.company.name}`
       );
     },
     onError: (e: any) => toast.error(e?.response?.data?.detail || e.message || "Import failed"),
@@ -111,24 +115,15 @@ export default function SaasDataImportPage() {
       <PageHeader
         eyebrow="Platform Migration"
         title="Financial Data Import"
-        description="Safely migrate accounting Excel exports (Sale Report, Expense Report, Custom Report, Item Details, Parties) into BrandLumeo Marketing LLP with automatic duplicate detection."
+        description="Safely migrate accounting Excel exports (Party Report, Sale Report, Purchase Report, Stock Detail, Expense Report, Custom Report, Item Details) into any selected CRM workspace with automatic duplicate detection."
       />
 
-      {/* Target Company Guardrail */}
-      <Panel title="Target Company Account" subtitle="Scoped strictly to a single workspace — other CRM companies remain untouched.">
+      {/* Target Company Selector */}
+      <Panel title="Target Company Account" subtitle="Scoped strictly to the selected workspace — all other CRM companies remain untouched.">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           {loadingTenants ? (
             <div className="text-[13px] text-white/50">Loading workspaces…</div>
-          ) : brandlumeoMatches.length === 1 && brandlumeoTenant ? (
-            <div className="flex flex-wrap items-center gap-3">
-              <span className="inline-flex items-center gap-2 rounded-xl border border-emerald-400/25 bg-emerald-400/10 px-3.5 py-2 text-[13px] font-medium text-emerald-200">
-                <Lock className="h-3.5 w-3.5" />
-                <Building2 className="h-3.5 w-3.5" />
-                {brandlumeoTenant.name}
-              </span>
-              <span className="text-[12px] text-white/45">Locked strictly to BrandLumeo Marketing LLP</span>
-            </div>
-          ) : brandlumeoMatches.length > 1 ? (
+          ) : (
             <div className="flex flex-wrap items-center gap-3">
               <Select
                 value={selectedTenantId}
@@ -139,21 +134,20 @@ export default function SaasDataImportPage() {
                 }}
                 className="w-full sm:w-96"
               >
-                {brandlumeoMatches.map((t: TenantRow) => (
+                <option value="">Select company workspace…</option>
+                {tenants.map((t: TenantRow) => (
                   <option key={t.id} value={t.id}>
                     {t.name} ({t.users} users · {t.usage.customers} customers · {t.usage.invoices} invoices)
                   </option>
                 ))}
               </Select>
-              <span className="text-[12px] text-amber-300/80">Multiple BrandLumeo workspaces found — confirm target account</span>
+              {targetTenant && (
+                <span className="inline-flex items-center gap-2 rounded-xl border border-emerald-400/25 bg-emerald-400/10 px-3 py-1.5 text-[12px] font-medium text-emerald-200">
+                  <Building2 className="h-3.5 w-3.5" />
+                  Importing into {targetTenant.name}
+                </span>
+              )}
             </div>
-          ) : (
-            <Select value={selectedTenantId} onChange={setSelectedTenantId} className="w-full sm:w-80">
-              <option value="">Select company…</option>
-              {tenants.map((t: TenantRow) => (
-                <option key={t.id} value={t.id}>{t.name}</option>
-              ))}
-            </Select>
           )}
 
           {targetTenant && (
@@ -177,7 +171,7 @@ export default function SaasDataImportPage() {
             <Upload className="mb-3 h-7 w-7 text-[#E9D3A3]" />
             <div className="text-[14px] font-medium text-white">Click to select Excel (.xlsx) files</div>
             <div className="mt-1 text-[12px] text-white/40">
-              Supports Custom Report, Sale Report, Expense Report, Item Details, and Party exports — duplicate rows across files or already in CRM are skipped automatically.
+              Supports Party Report, Stock Detail Report, Sale Report, Purchase Report, Expense Report, Custom Report, and Item Details — duplicate rows across files or already in CRM are skipped automatically.
             </div>
             <input
               type="file"
@@ -225,7 +219,7 @@ export default function SaasDataImportPage() {
                   onChange={(e) => { setSkipSuspected(e.target.checked); setPreview(null); }}
                   className="h-4 w-4 rounded accent-[#D9B97A]"
                 />
-                <span>Skip exact & suspected duplicates already in BrandLumeo CRM (Recommended)</span>
+                <span>Skip exact & suspected duplicates already in {targetTenant?.name || "selected CRM"} (Recommended)</span>
               </label>
               <label className="flex items-center gap-2.5 text-white/80 cursor-pointer">
                 <input
@@ -261,8 +255,12 @@ export default function SaasDataImportPage() {
                 <h3 className="text-[15px] font-semibold text-white">Import Completed into {committed.company.name}</h3>
                 <p className="mt-1 text-[13px] text-white/65">
                   Created <strong>{committed.imported.customers}</strong> customers,{" "}
+                  <strong>{committed.imported.vendors}</strong> vendors,{" "}
+                  <strong>{committed.imported.products}</strong> products,{" "}
                   <strong>{committed.imported.invoices}</strong> invoices,{" "}
-                  <strong>{committed.imported.quotes}</strong> estimates/quotes, and{" "}
+                  <strong>{committed.imported.quotes}</strong> estimates/quotes,{" "}
+                  <strong>{committed.imported.bills}</strong> purchase bills,{" "}
+                  <strong>{committed.imported.purchase_orders}</strong> purchase orders, and{" "}
                   <strong>{committed.imported.expenses}</strong> expenses.{" "}
                   Skipped <strong>{committed.imported.duplicates_skipped}</strong> duplicate records.
                 </p>
@@ -278,12 +276,15 @@ export default function SaasDataImportPage() {
       {/* Preview Dashboard */}
       {preview && (
         <div className="space-y-6">
-          <div className="grid grid-cols-2 gap-4 lg:grid-cols-5">
+          <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
             <Kpi label="New Customers" value={preview.summary.customers_new} hint={`${preview.summary.customers_matched} already in CRM`} />
+            <Kpi label="New Vendors" value={preview.summary.vendors_new} hint={`${preview.summary.vendors_matched} already in CRM`} />
+            <Kpi label="New Products" value={preview.summary.products_new} hint={`${preview.summary.products_matched} already in CRM`} />
+            <Kpi label="Duplicates Skipped" value={preview.summary.duplicates_skipped} tone="gold" hint="Not added again" />
             <Kpi label="Invoices Ready" value={preview.summary.invoices_to_import} hint={`Total ${inr(Number(preview.summary.total_sales_amount))}`} />
             <Kpi label="Quotes / Est." value={preview.summary.quotes_to_import} hint="Estimates mapped" />
+            <Kpi label="Purchase Bills" value={preview.summary.bills_to_import} hint={`Total ${inr(Number(preview.summary.total_bills_amount))}${preview.summary.purchase_orders_to_import ? ` · +${preview.summary.purchase_orders_to_import} POs` : ""}`} />
             <Kpi label="Expenses Ready" value={preview.summary.expenses_to_import} hint={`Total ${inr(Number(preview.summary.total_expense_amount))}`} />
-            <Kpi label="Duplicates Skipped" value={preview.summary.duplicates_skipped} tone="gold" hint="Not added again" />
           </div>
 
           {/* Anomalies / Info Callouts */}
@@ -349,7 +350,7 @@ export default function SaasDataImportPage() {
           {preview.duplicates.length > 0 && (
             <Panel
               title={`Duplicates Identified & Will Be Skipped (${preview.duplicates.length})`}
-              subtitle="Exact and suspected duplicates already inside BrandLumeo CRM or repeated inside your Excel file."
+              subtitle={`Exact and suspected duplicates already inside ${preview.company.name} or repeated inside your Excel files.`}
               padded={false}
             >
               <Table>
@@ -409,16 +410,82 @@ export default function SaasDataImportPage() {
             </Panel>
           )}
 
+          {preview.sample_bills?.length > 0 && (
+            <Panel title={`Preview: Purchase Bills to Import (${preview.summary.bills_to_import} total, showing first ${preview.sample_bills.length})`} padded={false}>
+              <Table>
+                <thead>
+                  <tr>
+                    <Th>Ref / Bill #</Th>
+                    <Th>Type</Th>
+                    <Th>Date</Th>
+                    <Th>Vendor</Th>
+                    <Th>Items</Th>
+                    <Th className="text-right">Total</Th>
+                    <Th className="text-right">Paid</Th>
+                    <Th className="text-right">Balance</Th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {preview.sample_bills.map((b, idx) => (
+                    <tr key={`${b.vendor_reference}-${idx}`}>
+                      <Td className="font-mono text-white">{b.vendor_reference}</Td>
+                      <Td><Badge className="border-white/10 bg-white/[0.04] text-white/75">{b.kind}</Badge></Td>
+                      <Td className="tabular-nums">{b.date}</Td>
+                      <Td className="text-white/90">{b.vendor}</Td>
+                      <Td className="tabular-nums">{b.items_count}</Td>
+                      <Td className="text-right tabular-nums text-white">{inr(Number(b.total))}</Td>
+                      <Td className="text-right tabular-nums text-emerald-300">{inr(Number(b.paid))}</Td>
+                      <Td className="text-right tabular-nums text-amber-300">{inr(Number(b.balance))}</Td>
+                    </tr>
+                  ))}
+                </tbody>
+              </Table>
+            </Panel>
+          )}
+
+          {preview.sample_products?.length > 0 && (
+            <Panel title={`Preview: Products / Stock Catalog to Import (${preview.summary.products_new} total, showing first ${preview.sample_products.length})`} padded={false}>
+              <Table>
+                <thead>
+                  <tr>
+                    <Th>Product Name</Th>
+                    <Th>SKU / Code</Th>
+                    <Th>HSN/SAC</Th>
+                    <Th>Unit</Th>
+                    <Th className="text-right">Sale Price</Th>
+                    <Th className="text-right">Tax %</Th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {preview.sample_products.map((p, idx) => (
+                    <tr key={`${p.name}-${idx}`}>
+                      <Td className="text-white/90">{p.name}</Td>
+                      <Td className="font-mono text-white/70">{p.sku || "—"}</Td>
+                      <Td className="font-mono text-white/70">{p.hsn_sac_code || "—"}</Td>
+                      <Td>{p.unit || "—"}</Td>
+                      <Td className="text-right tabular-nums text-white">{inr(Number(p.price))}</Td>
+                      <Td className="text-right tabular-nums text-white/80">{p.tax_rate}%</Td>
+                    </tr>
+                  ))}
+                </tbody>
+              </Table>
+            </Panel>
+          )}
+
           {/* Confirm Import Footer */}
           <Panel>
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <div className="flex items-start gap-2.5 text-[13px] text-white/70">
                 <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-[#D9B97A]" />
                 <span>
-                  Ready to import <strong className="text-white">{preview.summary.invoices_to_import}</strong> invoices,{" "}
-                  <strong className="text-white">{preview.summary.quotes_to_import}</strong> quotes, and{" "}
+                  Ready to import <strong className="text-white">{preview.summary.customers_new}</strong> customers,{" "}
+                  <strong className="text-white">{preview.summary.vendors_new}</strong> vendors,{" "}
+                  <strong className="text-white">{preview.summary.products_new}</strong> products,{" "}
+                  <strong className="text-white">{preview.summary.invoices_to_import}</strong> invoices,{" "}
+                  <strong className="text-white">{preview.summary.quotes_to_import}</strong> quotes,{" "}
+                  <strong className="text-white">{preview.summary.bills_to_import}</strong> bills, and{" "}
                   <strong className="text-white">{preview.summary.expenses_to_import}</strong> expenses into{" "}
-                  <strong className="text-[#E9D3A3]">{preview.company.name}</strong> (Received{" "}
+                  <strong className="text-[#E9D3A3]">{preview.company.name}</strong> (Sales Received{" "}
                   {inr(Number(preview.summary.total_received_amount))} / Pending{" "}
                   {inr(Number(preview.summary.total_pending_amount))}).
                 </span>

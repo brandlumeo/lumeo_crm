@@ -238,16 +238,26 @@ export type DataImportPreviewResult = {
   summary: {
     customers_new: number;
     customers_matched: number;
+    vendors_new: number;
+    vendors_matched: number;
+    products_new: number;
+    products_matched: number;
     invoices_to_import: number;
     quotes_to_import: number;
+    bills_to_import: number;
+    purchase_orders_to_import: number;
     expenses_to_import: number;
     duplicates_skipped: number;
     salaries_skipped: number;
     proforma_skipped: number;
     payment_in_skipped: number;
+    payment_out_skipped: number;
     total_sales_amount: string;
     total_received_amount: string;
     total_pending_amount: string;
+    total_bills_amount: string;
+    total_bills_paid_amount: string;
+    total_bills_pending_amount: string;
     total_expense_amount: string;
   };
   spender_mapping: {
@@ -262,6 +272,8 @@ export type DataImportPreviewResult = {
   anomalies: { kind: string; ref: string; detail: string }[];
   sample_invoices: { invoice_number: string; date: string; party: string; total: string; received: string; balance: string; items_count: number }[];
   sample_quotes: { quote_number: string; date: string; party: string; total: string; items_count: number }[];
+  sample_bills: { vendor_reference: string; date: string; vendor: string; total: string; paid: string; balance: string; items_count: number; kind: string }[];
+  sample_products: { name: string; sku: string; hsn_sac_code: string; unit: string; price: string; tax_rate: string }[];
   sample_expenses: { ref: string; date: string; title: string; category: string; spender: string; amount: string }[];
 };
 
@@ -269,8 +281,12 @@ export type DataImportCommitResult = {
   company: { id: string; name: string };
   imported: {
     customers: number;
+    vendors: number;
+    products: number;
     invoices: number;
     quotes: number;
+    bills: number;
+    purchase_orders: number;
     expenses: number;
     duplicates_skipped: number;
   };
