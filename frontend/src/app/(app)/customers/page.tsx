@@ -257,6 +257,7 @@ export default function CustomersPage() {
             </div>
           </div>
           <form
+            autoComplete="off"
             className="p-5 space-y-4"
             onSubmit={(event) => {
               event.preventDefault();

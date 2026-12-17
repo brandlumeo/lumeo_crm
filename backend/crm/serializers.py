@@ -1352,6 +1352,8 @@ class PublicInvoiceSerializer(SalesTaxSerializerMixin, DocumentCurrencyMixin, se
         return {"id": obj.deal.id, "title": obj.deal.title}
 
     def get_customer_details(self, obj):
+        from .utils_pdf import safe_client_company_name
+
         cust = obj.customer
         if not cust:
             return None
@@ -1359,8 +1361,10 @@ class PublicInvoiceSerializer(SalesTaxSerializerMixin, DocumentCurrencyMixin, se
         payload = {"id": cust.id}
         if self._setting(obj, "show_client_name", True):
             payload["name"] = cust.name
-        if self._setting(obj, "show_client_company_name", True) and custom_data.get("company_name"):
-            payload["company_name"] = custom_data.get("company_name")
+        if self._setting(obj, "show_client_company_name", True):
+            client_co = safe_client_company_name(cust, obj.company, self._invoice_settings(obj))
+            if client_co:
+                payload["company_name"] = client_co
         if self._setting(obj, "show_client_email", True):
             payload["email"] = cust.email
         if self._setting(obj, "show_client_phone", True):

@@ -1440,11 +1440,15 @@ def generate_pdf_response(instance, doc_type="Invoice"):
             cust_name = "<b>Vendor Record</b>"
     else:
         if customer_obj:
+            from .utils_pdf import safe_client_company_name
+
             cust_custom_data = getattr(customer_obj, 'custom_data', None) or {}
             if get_setting("show_client_name", default=True):
                 cust_name = f"<b>{_esc(getattr(customer_obj, 'name', '') or '')}</b><br/>"
-            if get_setting("show_client_company_name", default=True) and cust_custom_data.get('company_name'):
-                cust_company = f"{_esc(str(cust_custom_data.get('company_name')))}<br/>"
+            if get_setting("show_client_company_name", default=True):
+                client_co = safe_client_company_name(customer_obj, comp, settings)
+                if client_co:
+                    cust_company = f"{_esc(client_co)}<br/>"
             if get_setting("show_client_email", default=True) and getattr(customer_obj, 'email', None):
                 cust_email = f"{_esc(str(customer_obj.email))}<br/>"
             if get_setting("show_client_phone", default=True) and getattr(customer_obj, 'phone', None):

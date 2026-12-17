@@ -60,6 +60,7 @@ export function CustomFieldsFormInputs({ modelName, values, onChange }: CustomFi
               <input
                 type="number"
                 step="any"
+                autoComplete="off"
                 className="input"
                 placeholder={`Enter ${cf.label.toLowerCase()}`}
                 value={value}
@@ -69,6 +70,7 @@ export function CustomFieldsFormInputs({ modelName, values, onChange }: CustomFi
             ) : cf.field_type === "date" ? (
               <input
                 type="date"
+                autoComplete="off"
                 className="input"
                 value={value}
                 onChange={(e) => handleFieldChange(cf.name, e.target.value)}
@@ -77,6 +79,7 @@ export function CustomFieldsFormInputs({ modelName, values, onChange }: CustomFi
             ) : (
               <input
                 type="text"
+                autoComplete="off"
                 className="input"
                 placeholder={`Enter ${cf.label.toLowerCase()}`}
                 value={value}

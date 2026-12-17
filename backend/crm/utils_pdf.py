@@ -1,3 +1,30 @@
+import re
+
+
+def safe_client_company_name(customer_obj, company_obj=None, settings_obj=None) -> str:
+    """Return client's secondary company name unless it matches the issuer or client name."""
+    if not customer_obj:
+        return ""
+    raw = ""
+    if isinstance(getattr(customer_obj, "custom_data", None), dict):
+        raw = str(customer_obj.custom_data.get("company_name") or "").strip()
+    if not raw:
+        raw = str(getattr(customer_obj, "company_name", "") or "").strip()
+    if not raw:
+        return ""
+
+    norm = lambda s: re.sub(r"\s+", " ", str(s or "")).strip().lower()
+    raw_norm = norm(raw)
+    blocked = {norm(getattr(customer_obj, "name", ""))}
+    if company_obj is not None:
+        blocked.add(norm(getattr(company_obj, "name", "")))
+        blocked.add(norm(getattr(company_obj, "legal_name", "")))
+    if settings_obj is not None:
+        blocked.add(norm(getattr(settings_obj, "company_display_name", "")))
+    blocked.discard("")
+    return "" if raw_norm in blocked else raw
+
+
 def generate_receipt_pdf_response(payment):
     from django.http import HttpResponse
     from reportlab.lib.pagesizes import letter
@@ -351,10 +378,8 @@ def generate_receipt_pdf_response(payment):
                   ps("PName2", fontSize=10, leading=13)),
     ]
 
-    # Customer Company Name if available
-    cust_company_name = getattr(customer, "company_name", None)
-    if not cust_company_name and hasattr(customer, "company") and customer.company != comp:
-        cust_company_name = getattr(customer.company, "name", None)
+    # Customer Company Name if available (suppress if it duplicates issuer or client name)
+    cust_company_name = safe_client_company_name(customer, comp, settings_obj)
     if cust_company_name:
         to_lines.append(Paragraph(f'<font size="8" color="#475569"><b>{cust_company_name}</b></font>',
                                   ps("PCustComp", fontSize=8, leading=11)))
