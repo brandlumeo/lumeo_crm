@@ -359,13 +359,13 @@ export default function CustomerDetailPage({ params }: { params: Promise<{ id: s
       </div>
 
       {isEditing && (
-        <div className="fixed inset-0 bg-black/40 z-50 flex items-center justify-center p-4 backdrop-blur-sm animate-fade-in">
-          <div className="bg-white rounded-xl shadow-xl w-full max-w-lg overflow-hidden animate-rise">
-            <div className="px-5 py-4 border-b border-line flex justify-between items-center bg-bone-2">
+        <div className="fixed inset-0 bg-black/40 z-[60] flex items-center justify-center p-3 sm:p-4 backdrop-blur-sm animate-fade-in">
+          <div className="bg-white rounded-xl shadow-xl w-full max-w-lg max-h-[92dvh] flex flex-col overflow-hidden animate-rise">
+            <div className="px-4 sm:px-5 py-4 border-b border-line flex justify-between items-center bg-bone-2 shrink-0">
               <h3 className="font-semibold text-ink">Edit Customer Details</h3>
               <button onClick={() => setIsEditing(false)} className="text-muted hover:text-ink text-xl">&times;</button>
             </div>
-            <form onSubmit={handleUpdate} className="p-5 space-y-4">
+            <form onSubmit={handleUpdate} className="p-4 sm:p-5 space-y-4 overflow-y-auto flex-1 min-h-0">
               <div>
                 <label className="label">Name</label>
                 <input
@@ -376,7 +376,7 @@ export default function CustomerDetailPage({ params }: { params: Promise<{ id: s
                   onChange={(e) => setFormData({ ...formData, name: e.target.value })}
                 />
               </div>
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                   <label className="label">Email Address</label>
                   <input

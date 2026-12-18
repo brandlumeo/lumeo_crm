@@ -579,28 +579,28 @@ export default function IncomePage() {
 
       {/* Record / Edit Income Modal */}
       {isModalOpen && (
-        <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-2xs flex items-center justify-center p-4">
-          <div className="bg-paper border border-line rounded-xl shadow-xl w-full max-w-lg overflow-hidden animate-in fade-in zoom-in-95 duration-200">
+        <div className="fixed inset-0 z-[60] bg-black/40 backdrop-blur-2xs flex items-center justify-center p-3 sm:p-4">
+          <div className="bg-paper border border-line rounded-xl shadow-xl w-full max-w-lg max-h-[92dvh] flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-200">
             {/* Modal Header */}
-            <div className="px-6 py-4 border-b border-line flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <div className="w-8 h-8 rounded-full bg-emerald-50 text-emerald-600 flex items-center justify-center">
+            <div className="px-4 sm:px-6 py-4 border-b border-line flex items-center justify-between shrink-0">
+              <div className="flex items-center gap-2 min-w-0">
+                <div className="w-8 h-8 shrink-0 rounded-full bg-emerald-50 text-emerald-600 flex items-center justify-center">
                   <ArrowDownLeft className="w-4 h-4" />
                 </div>
-                <h3 className="font-serif text-[18px] text-ink font-medium">
+                <h3 className="font-serif text-[18px] text-ink font-medium truncate">
                   {editingIncome ? "Edit Direct Income" : "Record Direct Income"}
                 </h3>
               </div>
               <button
                 onClick={() => setIsModalOpen(false)}
-                className="text-muted hover:text-ink p-1 rounded-md"
+                className="text-muted hover:text-ink p-1 rounded-md shrink-0"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
             {/* Modal Form */}
-            <form onSubmit={handleSubmit} className="p-6 space-y-4">
+            <form onSubmit={handleSubmit} className="p-4 sm:p-6 space-y-4 overflow-y-auto flex-1 min-h-0">
               {/* Title */}
               <div>
                 <label className="block text-[12.5px] font-medium text-ink mb-1">

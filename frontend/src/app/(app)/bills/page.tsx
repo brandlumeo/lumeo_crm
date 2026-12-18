@@ -1312,27 +1312,27 @@ export default function BillsPage() {
 
       {/* Record Payment Modal */}
       {paymentBill && (
-        <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/40 backdrop-blur-xs animate-fade-in">
-          <div className="bg-paper border border-line rounded-xl shadow-2xl w-full max-w-lg overflow-hidden flex flex-col animate-rise">
-            <div className="p-5 border-b border-line flex justify-between items-center bg-bone">
-              <div className="flex items-center gap-2.5">
-                <div className="w-8 h-8 rounded-lg bg-emerald-100 text-emerald-800 flex items-center justify-center border border-emerald-300">
+        <div className="fixed inset-0 z-[60] flex items-center justify-center p-3 sm:p-4 bg-black/40 backdrop-blur-xs animate-fade-in">
+          <div className="bg-paper border border-line rounded-xl shadow-2xl w-full max-w-lg max-h-[92dvh] overflow-hidden flex flex-col animate-rise">
+            <div className="p-4 sm:p-5 border-b border-line flex justify-between items-center bg-bone shrink-0">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="w-8 h-8 shrink-0 rounded-lg bg-emerald-100 text-emerald-800 flex items-center justify-center border border-emerald-300">
                   <CreditCard className="w-4 h-4" />
                 </div>
-                <div>
+                <div className="min-w-0">
                   <h2 className="text-base font-semibold text-ink">Record Vendor Payment</h2>
-                  <p className="text-xs text-muted">{paymentBill.bill_number} • {paymentBill.vendor_details?.name}</p>
+                  <p className="text-xs text-muted truncate">{paymentBill.bill_number} • {paymentBill.vendor_details?.name}</p>
                 </div>
               </div>
               <button 
                 onClick={() => setPaymentBill(null)}
-                className="text-muted hover:text-ink p-1 rounded-md"
+                className="text-muted hover:text-ink p-1 rounded-md shrink-0"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            <form onSubmit={handleRecordPaymentSubmit} className="p-5 space-y-4">
+            <form onSubmit={handleRecordPaymentSubmit} className="p-4 sm:p-5 space-y-4 overflow-y-auto flex-1 min-h-0">
               {/* Outstanding Balance Callout */}
               <div className="bg-emerald-50/60 border border-emerald-200/80 rounded-lg p-3.5 flex items-center justify-between">
                 <div>

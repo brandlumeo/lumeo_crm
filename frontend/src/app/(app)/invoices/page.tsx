@@ -1266,16 +1266,16 @@ export default function InvoicesPage() {
       )}
 
       {isPaymentModalOpen && selectedInvoice && (
-        <div className="fixed inset-0 z-[70] flex items-center justify-center p-4 bg-ink/50 backdrop-blur-sm animate-in fade-in duration-200">
-          <div className="bg-paper border border-line rounded-xl shadow-xl w-full max-w-lg overflow-hidden animate-in zoom-in-95 duration-200">
-            <div className="p-6 border-b border-line flex justify-between items-center bg-bone">
-              <h2 className="text-lg font-semibold text-ink flex items-center gap-2">
-                <Receipt className="w-5 h-5 text-muted" />
-                Payments for Invoice #{selectedInvoice.invoice_number}
+        <div className="fixed inset-0 z-[70] flex items-center justify-center p-3 sm:p-4 bg-ink/50 backdrop-blur-sm animate-in fade-in duration-200">
+          <div className="bg-paper border border-line rounded-xl shadow-xl w-full max-w-lg max-h-[92dvh] flex flex-col overflow-hidden animate-in zoom-in-95 duration-200">
+            <div className="p-4 sm:p-6 border-b border-line flex justify-between items-center bg-bone shrink-0">
+              <h2 className="text-base sm:text-lg font-semibold text-ink flex items-center gap-2 min-w-0 truncate">
+                <Receipt className="w-5 h-5 text-muted shrink-0" />
+                <span className="truncate">Payments for Invoice #{selectedInvoice.invoice_number}</span>
               </h2>
-              <button onClick={() => setIsPaymentModalOpen(false)} className="text-muted hover:text-ink text-xl font-light">&times;</button>
+              <button onClick={() => setIsPaymentModalOpen(false)} className="text-muted hover:text-ink text-xl font-light shrink-0">&times;</button>
             </div>
-            <div className="p-6 max-h-[80vh] overflow-y-auto">
+            <div className="p-4 sm:p-6 flex-1 min-h-0 overflow-y-auto">
               {(() => {
                 const modalMetrics = getInvoicePaymentMetrics(selectedInvoice);
                 const cur = selectedInvoice.currency || company?.currency;
