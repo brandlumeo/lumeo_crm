@@ -231,7 +231,7 @@ export function DocTaxTotals({
     <div className={`space-y-1.5 text-sm ${className}`}>
       {row("Subtotal", totals.subtotal)}
       {onChange ? (
-        <div className="flex items-center justify-between gap-3 text-muted py-0.5">
+        <div className="flex flex-wrap items-center justify-between gap-2 text-muted py-0.5">
           <div className="flex items-center gap-1.5">
             <span>Discount</span>
             <div className="inline-flex rounded border border-line bg-paper overflow-hidden text-[10px] font-semibold">
@@ -264,7 +264,7 @@ export function DocTaxTotals({
                 const raw = Math.max(0, parseFloat(e.target.value) || 0);
                 onChange({ discount_value: settings.discount_type === "percent" ? Math.min(raw, 100) : raw });
               }}
-              className="w-20 px-2 py-0.5 bg-paper border border-line rounded text-xs font-mono text-ink text-right outline-none focus:border-ink"
+              className="w-16 sm:w-20 px-2 py-0.5 bg-paper border border-line rounded text-xs font-mono text-ink text-right outline-none focus:border-ink"
             />
           </div>
           <span className={`font-mono ${totals.discount > 0 ? "text-emerald-700 font-medium" : ""}`}>

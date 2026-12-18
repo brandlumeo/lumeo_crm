@@ -1067,26 +1067,26 @@ function QuotesPageContent() {
           EXECUTIVE SOW PROPOSAL STUDIO MODAL
           ══════════════════════════════════════════════════════════════════════════ */}
       {isModalOpen && (
-        <div className="fixed inset-0 z-[60] flex items-center justify-center p-3 sm:p-4 bg-black/50 backdrop-blur-sm animate-fade-in">
-          <div className="bg-paper border border-line rounded-2xl shadow-2xl w-full max-w-4xl max-h-[92vh] overflow-hidden flex flex-col">
+        <div className="fixed inset-0 z-[60] flex items-center justify-center p-2 sm:p-4 bg-black/50 backdrop-blur-sm animate-fade-in">
+          <div className="bg-paper border border-line rounded-2xl shadow-2xl w-full max-w-4xl max-h-[94dvh] sm:max-h-[92vh] overflow-hidden flex flex-col">
             
             {/* Modal Header */}
-            <div className="px-6 py-4 border-b border-line flex justify-between items-center bg-bone">
-              <div>
-                <span className="text-[11px] font-bold uppercase tracking-wider text-emerald-700 bg-emerald-100/70 px-2 py-0.5 rounded">
+            <div className="px-4 sm:px-6 py-3 sm:py-4 border-b border-line flex items-start sm:items-center justify-between gap-3 bg-bone shrink-0">
+              <div className="min-w-0 flex-1">
+                <span className="inline-block max-w-full truncate text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-emerald-700 bg-emerald-100/70 px-2 py-0.5 rounded">
                   {company?.name ? `${company.name} Proposal Studio` : "Executive Proposal Studio"}
                 </span>
-                <h2 className="text-lg font-bold text-ink mt-1">
+                <h2 className="text-base sm:text-lg font-bold text-ink mt-1 leading-snug">
                   {editQuoteId ? "Edit Quotation Statement of Work" : "Create New Quotation SOW"}
                 </h2>
               </div>
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
                 {/* Templates Dropdown Button & Menu */}
                 <div className="relative">
                   <button
                     type="button"
                     onClick={() => setIsTemplatesOpen(!isTemplatesOpen)}
-                    className="px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors flex items-center gap-1.5 shadow-sm bg-paper hover:bg-bone border border-line text-ink"
+                    className="px-2.5 sm:px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors flex items-center gap-1.5 shadow-sm bg-paper hover:bg-bone border border-line text-ink whitespace-nowrap"
                     title="Load or manage company proposal templates"
                   >
                     <Sparkles className="w-3.5 h-3.5 text-emerald-600" />
@@ -1106,7 +1106,7 @@ function QuotesPageContent() {
                         className="fixed inset-0 z-40"
                         onClick={() => setIsTemplatesOpen(false)}
                       />
-                      <div className="absolute right-0 mt-2 w-80 bg-paper border border-line rounded-xl shadow-xl z-50 p-2 text-left animate-in fade-in-50 zoom-in-95">
+                      <div className="absolute right-0 mt-2 w-[calc(100vw-2rem)] max-w-xs sm:w-80 bg-paper border border-line rounded-xl shadow-xl z-50 p-2 text-left animate-in fade-in-50 zoom-in-95">
                         <div className="px-3 py-2 border-b border-line flex items-center justify-between">
                           <span className="text-[11px] font-bold uppercase tracking-wider text-muted">
                             Company Templates
@@ -1196,11 +1196,11 @@ function QuotesPageContent() {
             </div>
 
             {/* Studio Navigation Tabs */}
-            <div className="flex border-b border-line bg-bone-2 px-6 pt-2 gap-2 overflow-x-auto text-xs font-semibold">
+            <div className="flex border-b border-line bg-bone-2 px-3 sm:px-6 pt-2 gap-1 sm:gap-2 overflow-x-auto text-xs font-semibold shrink-0">
               <button
                 type="button"
                 onClick={() => setActiveTab("client")}
-                className={`pb-2.5 px-3 border-b-2 flex items-center gap-1.5 transition-colors whitespace-nowrap ${
+                className={`pb-2.5 px-2.5 sm:px-3 border-b-2 flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 ${
                   activeTab === "client" ? "border-emerald-600 text-emerald-700 font-bold" : "border-transparent text-muted hover:text-ink"
                 }`}
               >
@@ -1210,7 +1210,7 @@ function QuotesPageContent() {
               <button
                 type="button"
                 onClick={() => setActiveTab("scope")}
-                className={`pb-2.5 px-3 border-b-2 flex items-center gap-1.5 transition-colors whitespace-nowrap ${
+                className={`pb-2.5 px-2.5 sm:px-3 border-b-2 flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 ${
                   activeTab === "scope" ? "border-emerald-600 text-emerald-700 font-bold" : "border-transparent text-muted hover:text-ink"
                 }`}
               >
@@ -1220,7 +1220,7 @@ function QuotesPageContent() {
               <button
                 type="button"
                 onClick={() => setActiveTab("schedule")}
-                className={`pb-2.5 px-3 border-b-2 flex items-center gap-1.5 transition-colors whitespace-nowrap ${
+                className={`pb-2.5 px-2.5 sm:px-3 border-b-2 flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 ${
                   activeTab === "schedule" ? "border-emerald-600 text-emerald-700 font-bold" : "border-transparent text-muted hover:text-ink"
                 }`}
               >
@@ -1230,7 +1230,7 @@ function QuotesPageContent() {
               <button
                 type="button"
                 onClick={() => setActiveTab("terms")}
-                className={`pb-2.5 px-3 border-b-2 flex items-center gap-1.5 transition-colors whitespace-nowrap ${
+                className={`pb-2.5 px-2.5 sm:px-3 border-b-2 flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 ${
                   activeTab === "terms" ? "border-emerald-600 text-emerald-700 font-bold" : "border-transparent text-muted hover:text-ink"
                 }`}
               >
@@ -1240,7 +1240,7 @@ function QuotesPageContent() {
             </div>
 
             {/* Modal Body Form */}
-            <form onSubmit={handleSave} id="quote-studio-form" className="p-6 overflow-y-auto flex-1 space-y-6">
+            <form onSubmit={handleSave} id="quote-studio-form" className="p-4 sm:p-6 overflow-y-auto flex-1 min-h-0 space-y-5 sm:space-y-6">
               
               {/* TAB 1: CLIENT & META */}
               {activeTab === "client" && (
@@ -1428,9 +1428,9 @@ function QuotesPageContent() {
               {activeTab === "scope" && (
                 <div className="space-y-6 animate-fade-in">
                   <div>
-                    <label className="block text-xs font-bold uppercase text-emerald-700 mb-1.5 flex items-center justify-between">
+                    <label className="text-xs font-bold uppercase text-emerald-700 mb-1.5 flex flex-col sm:flex-row sm:items-center justify-between gap-0.5">
                       <span>Executive Overview Narrative</span>
-                      <span className="text-[11px] font-normal text-muted">Page 1 Executive Summary paragraph</span>
+                      <span className="text-[11px] font-normal text-muted normal-case sm:uppercase">Page 1 Executive Summary paragraph</span>
                     </label>
                     <textarea
                       rows={3}
@@ -1444,12 +1444,12 @@ function QuotesPageContent() {
                   <DocTaxPanel value={taxSettings} onChange={patchTax} docLabel="quote" />
 
                   <div>
-                    <div className="flex items-center justify-between mb-2">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 mb-3">
                       <div>
                         <h3 className="text-xs font-bold uppercase tracking-wider text-emerald-700">Scope &amp; Pricing Deliverables</h3>
-                        <p className="text-xs text-muted">Add parent packages with monetary pricing, and check 'Included' for sub-deliverables.</p>
+                        <p className="text-xs text-muted">Add parent packages with monetary pricing, and check &apos;Included&apos; for sub-deliverables.</p>
                       </div>
-                      <div className="flex items-center gap-2">
+                      <div className="flex flex-wrap items-center gap-2 shrink-0">
                         <button
                           type="button"
                           onClick={() => {
@@ -1457,7 +1457,7 @@ function QuotesPageContent() {
                             const rate = taxSettings.taxApplicable ? taxCfg.defaultRate : 0;
                             setItems([...items, { item_number: nextNum, name: "", description: "", quantity: 1, unit_price: 0, tax_rate: rate, tax_category: rate > 0 ? "standard" : "", unit: "", is_included: false }]);
                           }}
-                          className="px-2.5 py-1 text-xs font-medium bg-bone hover:bg-bone-2 text-ink border border-line rounded-md transition-colors flex items-center gap-1"
+                          className="px-2.5 py-1.5 text-xs font-medium bg-bone hover:bg-bone-2 text-ink border border-line rounded-md transition-colors flex items-center gap-1 whitespace-nowrap"
                         >
                           <Plus className="w-3 h-3" /> Add Package Row
                         </button>
@@ -1467,7 +1467,7 @@ function QuotesPageContent() {
                             const nextNum = `1.${items.length}`;
                             setItems([...items, { item_number: nextNum, name: "", description: "", quantity: 1, unit_price: 0, tax_rate: 0, unit: "", is_included: true }]);
                           }}
-                          className="px-2.5 py-1 text-xs font-medium bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 rounded-md transition-colors flex items-center gap-1"
+                          className="px-2.5 py-1.5 text-xs font-medium bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 rounded-md transition-colors flex items-center gap-1 whitespace-nowrap"
                         >
                           <Plus className="w-3 h-3" /> Add Sub-Deliverable (Included)
                         </button>
@@ -1479,7 +1479,7 @@ function QuotesPageContent() {
                         <div 
                           key={idx} 
                           className={`p-3 rounded-xl border transition-all ${
-                            it.is_included ? "bg-bone/40 border-dashed border-slate-300 ml-4" : "bg-bone border-line shadow-xs"
+                            it.is_included ? "bg-bone/40 border-dashed border-slate-300 ml-2 sm:ml-4" : "bg-bone border-line shadow-xs"
                           }`}
                         >
                           <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-start">
@@ -1663,23 +1663,23 @@ function QuotesPageContent() {
                 <div className="space-y-6 animate-fade-in">
                   {/* Payment Schedule */}
                   <div>
-                    <div className="flex items-center justify-between mb-2">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 mb-2.5">
                       <div>
                         <h3 className="text-xs font-bold uppercase tracking-wider text-emerald-700">Payment Milestones</h3>
                         <p className="text-xs text-muted">Split the total investment into advance and completion milestones.</p>
                       </div>
-                      <div className="flex items-center gap-2">
+                      <div className="flex flex-wrap items-center gap-2 shrink-0">
                         <button
                           type="button"
                           onClick={applyAutoPaymentSplit}
-                          className="px-2.5 py-1 text-xs font-medium bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 rounded-md transition-colors"
+                          className="px-2.5 py-1.5 text-xs font-medium bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 rounded-md transition-colors whitespace-nowrap"
                         >
                           Auto 50% / 50% Split
                         </button>
                         <button
                           type="button"
                           onClick={() => setPaymentSchedule([...paymentSchedule, { milestone: "", amount: 0 }])}
-                          className="px-2.5 py-1 text-xs font-medium bg-bone hover:bg-bone-2 text-ink border border-line rounded-md transition-colors flex items-center gap-1"
+                          className="px-2.5 py-1.5 text-xs font-medium bg-bone hover:bg-bone-2 text-ink border border-line rounded-md transition-colors flex items-center gap-1 whitespace-nowrap"
                         >
                           <Plus className="w-3 h-3" /> Add Milestone
                         </button>
@@ -1688,7 +1688,7 @@ function QuotesPageContent() {
 
                     <div className="space-y-2">
                       {paymentSchedule.map((p, idx) => (
-                        <div key={idx} className="flex gap-2 items-center bg-bone p-2.5 rounded-lg border border-line">
+                        <div key={idx} className="flex flex-col sm:flex-row gap-2 sm:items-center bg-bone p-2.5 rounded-lg border border-line">
                           <input
                             type="text"
                             value={p.milestone}
@@ -1698,29 +1698,31 @@ function QuotesPageContent() {
                               setPaymentSchedule(updated);
                             }}
                             placeholder="e.g. 50% Advance — on confirmation..."
-                            className="flex-1 px-2.5 py-1 bg-paper border border-line rounded text-xs outline-none focus:border-ink"
+                            className="w-full sm:flex-1 min-w-0 px-2.5 py-1.5 sm:py-1 bg-paper border border-line rounded text-xs outline-none focus:border-ink"
                           />
-                          <div className="w-32">
-                            <input
-                              type="number"
-                              step="0.01"
-                              value={p.amount}
-                              onChange={(e) => {
-                                const updated = [...paymentSchedule];
-                                updated[idx].amount = parseFloat(e.target.value) || 0;
-                                setPaymentSchedule(updated);
-                              }}
-                              placeholder={`Amount (${currency})`}
-                              className="w-full px-2 py-1 bg-paper border border-line rounded text-xs font-semibold text-right outline-none focus:border-ink"
-                            />
+                          <div className="flex items-center gap-2 justify-between sm:justify-end">
+                            <div className="flex-1 sm:w-32 sm:flex-none">
+                              <input
+                                type="number"
+                                step="0.01"
+                                value={p.amount}
+                                onChange={(e) => {
+                                  const updated = [...paymentSchedule];
+                                  updated[idx].amount = parseFloat(e.target.value) || 0;
+                                  setPaymentSchedule(updated);
+                                }}
+                                placeholder={`Amount (${currency})`}
+                                className="w-full px-2 py-1.5 sm:py-1 bg-paper border border-line rounded text-xs font-semibold text-right outline-none focus:border-ink"
+                              />
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => setPaymentSchedule(paymentSchedule.filter((_, i) => i !== idx))}
+                              className="text-muted hover:text-red-600 p-1 transition-colors shrink-0"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
                           </div>
-                          <button
-                            type="button"
-                            onClick={() => setPaymentSchedule(paymentSchedule.filter((_, i) => i !== idx))}
-                            className="text-muted hover:text-red-600 p-1 transition-colors"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
                         </div>
                       ))}
                     </div>
@@ -1728,7 +1730,7 @@ function QuotesPageContent() {
 
                   {/* Project Timeline */}
                   <div>
-                    <div className="flex items-center justify-between mb-2">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-2.5">
                       <div>
                         <h3 className="text-xs font-bold uppercase tracking-wider text-emerald-700">Project Delivery Timeline</h3>
                         <p className="text-xs text-muted">Weekly or phase-based execution deliverables for Page 2.</p>
@@ -1736,7 +1738,7 @@ function QuotesPageContent() {
                       <button
                         type="button"
                         onClick={() => setTimeline([...timeline, { phase: `Week ${timeline.length + 1}`, description: "" }])}
-                        className="px-2.5 py-1 text-xs font-medium bg-bone hover:bg-bone-2 text-ink border border-line rounded-md transition-colors flex items-center gap-1"
+                        className="px-2.5 py-1.5 text-xs font-medium bg-bone hover:bg-bone-2 text-ink border border-line rounded-md transition-colors flex items-center gap-1 whitespace-nowrap self-start sm:self-auto"
                       >
                         <Plus className="w-3 h-3" /> Add Timeline Phase
                       </button>
@@ -1744,8 +1746,8 @@ function QuotesPageContent() {
 
                     <div className="space-y-2">
                       {timeline.map((t, idx) => (
-                        <div key={idx} className="flex gap-2 items-start bg-bone p-2.5 rounded-lg border border-line">
-                          <div className="w-28 shrink-0">
+                        <div key={idx} className="flex flex-col sm:flex-row gap-2 sm:items-start bg-bone p-2.5 rounded-lg border border-line">
+                          <div className="flex items-center gap-2 sm:w-28 shrink-0">
                             <input
                               type="text"
                               value={t.phase}
@@ -1755,8 +1757,15 @@ function QuotesPageContent() {
                                 setTimeline(updated);
                               }}
                               placeholder="Week 1"
-                              className="w-full px-2 py-1 bg-paper border border-line rounded text-xs font-bold outline-none focus:border-ink"
+                              className="w-full px-2 py-1.5 sm:py-1 bg-paper border border-line rounded text-xs font-bold outline-none focus:border-ink"
                             />
+                            <button
+                              type="button"
+                              onClick={() => setTimeline(timeline.filter((_, i) => i !== idx))}
+                              className="text-muted hover:text-red-600 p-1 transition-colors sm:hidden shrink-0"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
                           </div>
                           <input
                             type="text"
@@ -1767,12 +1776,12 @@ function QuotesPageContent() {
                               setTimeline(updated);
                             }}
                             placeholder="Deliverables for this phase..."
-                            className="flex-1 px-2.5 py-1 bg-paper border border-line rounded text-xs outline-none focus:border-ink"
+                            className="w-full sm:flex-1 min-w-0 px-2.5 py-1.5 sm:py-1 bg-paper border border-line rounded text-xs outline-none focus:border-ink"
                           />
                           <button
                             type="button"
                             onClick={() => setTimeline(timeline.filter((_, i) => i !== idx))}
-                            className="text-muted hover:text-red-600 p-1 transition-colors"
+                            className="hidden sm:block text-muted hover:text-red-600 p-1 transition-colors shrink-0"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
                           </button>
