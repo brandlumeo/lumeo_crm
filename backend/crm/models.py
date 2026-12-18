@@ -550,6 +550,14 @@ class SalesTaxMixin(models.Model):
     supply_type = models.CharField(max_length=10, choices=SUPPLY_TYPE_CHOICES, default="intra")
     reverse_charge = models.BooleanField(default=False, help_text="Client self-accounts the tax; it is not charged on this document")
     reverse_charge_amount = models.DecimalField(max_digits=12, decimal_places=2, default=0.00)
+    discount_type = models.CharField(
+        max_length=10,
+        choices=[("flat", "Flat Amount"), ("percent", "Percentage")],
+        default="flat",
+        blank=True,
+    )
+    discount_value = models.DecimalField(max_digits=12, decimal_places=2, default=0.00)
+    discount_amount = models.DecimalField(max_digits=12, decimal_places=2, default=0.00)
     cgst_amount = models.DecimalField(max_digits=12, decimal_places=2, default=0.00)
     sgst_amount = models.DecimalField(max_digits=12, decimal_places=2, default=0.00)
     igst_amount = models.DecimalField(max_digits=12, decimal_places=2, default=0.00)
@@ -558,21 +566,35 @@ class SalesTaxMixin(models.Model):
         abstract = True
 
     def apply_tax_totals(self, items):
-        """Set subtotal, tax split, reverse charge and total from line items."""
+        """Set subtotal, discount, tax split, reverse charge and total from line items."""
         from decimal import Decimal, ROUND_HALF_UP
         two = Decimal("0.01")
         zero = Decimal("0")
-        subtotal = zero
-        tax = zero
-        for item in items:
-            if getattr(item, "is_included", False):
-                continue
-            line = Decimal(str(item.quantity or 0)) * Decimal(str(item.unit_price or 0))
-            subtotal += line
-            if getattr(item, "tax_category", "") not in ("zero", "exempt"):
-                tax += line * Decimal(str(item.tax_rate or 0)) / 100
-        subtotal = subtotal.quantize(two, ROUND_HALF_UP)
-        tax = tax.quantize(two, ROUND_HALF_UP)
+        lines = [item for item in items if not getattr(item, "is_included", False)]
+        subtotal = sum(
+            (Decimal(str(item.quantity or 0)) * Decimal(str(item.unit_price or 0)) for item in lines),
+            zero,
+        ).quantize(two, ROUND_HALF_UP)
+
+        d_type = (getattr(self, "discount_type", None) or "flat").strip().lower()
+        d_val = max(Decimal(str(getattr(self, "discount_value", 0) or 0)), zero)
+        if d_type == "percent":
+            pct = min(d_val, Decimal("100"))
+            discount = (subtotal * pct / Decimal("100")).quantize(two, ROUND_HALF_UP)
+        else:
+            discount = min(d_val, subtotal).quantize(two, ROUND_HALF_UP)
+        self.discount_amount = discount
+
+        taxable = max(subtotal - discount, zero)
+        ratio = (taxable / subtotal) if subtotal > zero else zero
+        tax = sum(
+            (
+                Decimal(str(item.quantity or 0)) * Decimal(str(item.unit_price or 0)) * ratio * Decimal(str(item.tax_rate or 0)) / 100
+                for item in lines
+                if getattr(item, "tax_category", "") not in ("zero", "exempt")
+            ),
+            zero,
+        ).quantize(two, ROUND_HALF_UP)
 
         self.subtotal = subtotal
         self.cgst_amount = self.sgst_amount = self.igst_amount = zero
@@ -588,7 +610,7 @@ class SalesTaxMixin(models.Model):
                 else:
                     half = (tax / 2).quantize(two, ROUND_HALF_UP)
                     self.cgst_amount, self.sgst_amount = half, tax - half
-        self.total = self.subtotal + self.tax_amount
+        self.total = taxable + self.tax_amount
 
 
 class Quote(SalesTaxMixin, models.Model):

@@ -741,14 +741,25 @@ class SalesTaxSerializerMixin:
         "supply_type",
         "reverse_charge",
         "reverse_charge_amount",
+        "discount_type",
+        "discount_value",
+        "discount_amount",
         "cgst_amount",
         "sgst_amount",
         "igst_amount",
     )
-    SALES_TAX_READ_ONLY = ("reverse_charge_amount", "cgst_amount", "sgst_amount", "igst_amount")
+    SALES_TAX_READ_ONLY = ("reverse_charge_amount", "discount_amount", "cgst_amount", "sgst_amount", "igst_amount")
 
     def validate(self, attrs):
         attrs = super().validate(attrs)
+        if "discount_value" in attrs:
+            from decimal import Decimal
+            d_val = attrs["discount_value"] or Decimal("0.00")
+            if d_val < 0:
+                raise serializers.ValidationError({"discount_value": "Discount cannot be negative."})
+            d_type = attrs.get("discount_type", getattr(self.instance, "discount_type", "flat"))
+            if d_type == "percent" and d_val > 100:
+                raise serializers.ValidationError({"discount_value": "Percentage discount cannot exceed 100%."})
         if self.instance is None and "tax_regime" not in attrs:
             from .models import Bill
             currency = (attrs.get("currency") or "").upper()

@@ -601,7 +601,7 @@ export function QuotesInvoices({ dealId }: QuotesInvoicesProps) {
 
               {/* Running Totals Block */}
               <div className="border-t border-line pt-4 flex flex-col items-end gap-2 text-right">
-                <DocTaxTotals className="min-w-[240px] text-left" totals={totals} settings={taxSettings} currency={currency} />
+                <DocTaxTotals className="min-w-[270px] text-left" totals={totals} settings={taxSettings} currency={currency} onChange={patchTax} />
               </div>
 
               {builderType === "invoice" && (

@@ -1186,12 +1186,13 @@ export default function InvoicesPage() {
                 </div>
               </div>
             </form>
-            <div className="p-5 border-t border-line bg-bone flex justify-between items-center mt-auto">
+            <div className="p-5 border-t border-line bg-bone flex flex-col sm:flex-row justify-between sm:items-center gap-4 mt-auto">
               <DocTaxTotals
-                className="min-w-[220px]"
+                className="min-w-[270px]"
                 totals={computeDocTax(newInvoice.items, taxSettings)}
                 settings={taxSettings}
                 currency={newInvoice.currency || baseCurrency}
+                onChange={patchTax}
               />
               <div className="flex gap-3">
                 <button

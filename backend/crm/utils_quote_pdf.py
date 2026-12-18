@@ -494,6 +494,17 @@ def _build_quote_story(quote, is_compact=False):
         "", "", Paragraph(f'<font size="{"7" if is_compact else "7.5"}" color="{ink_slate}">{subtotal_str}</font>', ps("ST2", fontSize=7 if is_compact else 7.5, alignment=2))
     ])
 
+    discount_amt = float(getattr(quote, "discount_amount", 0) or 0)
+    if discount_amt > 0:
+        d_type = getattr(quote, "discount_type", "flat") or "flat"
+        d_val = float(getattr(quote, "discount_value", 0) or 0)
+        disc_label = f"Discount ({d_val:g}%)" if d_type == "percent" and d_val > 0 else "Discount"
+        disc_str = f"-{format_currency_inr(discount_amt, qcur)}"
+        items_table_data.append([
+            "", Paragraph(f'<font size="{"7" if is_compact else "7.5"}" color="#059669">{disc_label}</font>', ps("DT1", fontSize=7 if is_compact else 7.5, alignment=2)),
+            "", "", Paragraph(f'<font size="{"7" if is_compact else "7.5"}" color="#059669">{disc_str}</font>', ps("DT2", fontSize=7 if is_compact else 7.5, alignment=2))
+        ])
+
     # Tax rows: CGST + SGST / IGST (India), VAT (UAE) or a single tax line.
     tax_name = {"in_gst": "GST", "ae_vat": "VAT"}.get(quote_regime, "Tax")
     rates = sorted({float(i.tax_rate or 0) for i in line_items if not getattr(i, "is_included", False) and (i.tax_rate or 0) > 0 and getattr(i, "tax_category", "") not in ("zero", "exempt")})
@@ -520,7 +531,7 @@ def _build_quote_story(quote, is_compact=False):
     scope_table = Table(items_table_data, colWidths=[28, 272, 60, 90, 90])
     
     total_row_idx = len(items_table_data) - 1
-    subtotal_row_idx = total_row_idx - 1 - len(tax_rows)
+    subtotal_row_idx = total_row_idx - 1 - len(tax_rows) - (1 if discount_amt > 0 else 0)
 
     table_styles = [
         ("VALIGN", (0, 0), (-1, -1), "TOP"),

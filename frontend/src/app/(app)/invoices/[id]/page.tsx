@@ -397,7 +397,7 @@ export default function EditInvoicePage({ params }: { params: Promise<{ id: stri
 
           <div className="mt-8 flex justify-end">
             <div className="w-full max-w-sm bg-bone-2 p-5 rounded-lg border border-line">
-              <DocTaxTotals totals={totals} settings={tax} currency={docCurrency} />
+              <DocTaxTotals totals={totals} settings={tax} currency={docCurrency} onChange={patchTax} />
             </div>
           </div>
         </div>

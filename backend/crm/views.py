@@ -1617,6 +1617,14 @@ def generate_pdf_response(instance, doc_type="Invoice"):
         rate_suffix = f" @ {rates[0]:g}%" if len(rates) == 1 else ""
         half_suffix = f" @ {rates[0] / 2:g}%" if len(rates) == 1 else ""
         totals_data = [_srow("Subtotal:", instance.subtotal)]
+        disc_amt = getattr(instance, "discount_amount", 0) or 0
+        if disc_amt > 0:
+            d_type = getattr(instance, "discount_type", "flat") or "flat"
+            d_val = getattr(instance, "discount_value", 0) or 0
+            disc_lbl = f"Discount ({float(d_val):g}%):" if d_type == "percent" and d_val else "Discount:"
+            totals_data.append(_srow(disc_lbl, -disc_amt))
+            if getattr(instance, "tax_amount", 0) or 0:
+                totals_data.append(_srow("Taxable Value:", instance.subtotal - disc_amt))
         if instance.igst_amount:
             totals_data.append(_srow(f"IGST{rate_suffix}:", instance.igst_amount))
         elif instance.cgst_amount or instance.sgst_amount:

@@ -608,6 +608,9 @@ export interface Quote {
   status: "draft" | "sent" | "accepted" | "declined" | "expired";
   valid_until: string | null;
   subtotal: string;
+  discount_type?: "flat" | "percent";
+  discount_value?: string;
+  discount_amount?: string;
   tax_amount: string;
   total: string;
   items: QuoteLineItem[];
@@ -703,6 +706,9 @@ export interface Invoice {
   issue_date: string;
   due_date: string | null;
   subtotal: string;
+  discount_type?: "flat" | "percent";
+  discount_value?: string;
+  discount_amount?: string;
   tax_amount: string;
   total: string;
   amount_paid?: string;

@@ -121,6 +121,8 @@ export function supplierState(company: CompanyLike): string {
   return stateFromGstin(normalizeTaxId(company?.tax_id || "")) || company?.state || "";
 }
 
+export type DiscountType = "flat" | "percent";
+
 export type DocTaxSettings = {
   tax_regime: TaxRegime;
   taxApplicable: boolean;
@@ -128,6 +130,8 @@ export type DocTaxSettings = {
   place_of_supply: string;
   supply_type: SupplyType;
   reverse_charge: boolean;
+  discount_type: DiscountType;
+  discount_value: number;
 };
 
 export type TaxLine = {
@@ -152,6 +156,8 @@ export function initialTaxSettings(company: CompanyLike, currency?: string): Doc
     place_of_supply: regime === "in_gst" ? supplierState(company) : "",
     supply_type: "intra",
     reverse_charge: false,
+    discount_type: "flat",
+    discount_value: 0,
   };
 }
 
@@ -166,6 +172,8 @@ export function taxSettingsFromDoc(doc: any, company: CompanyLike): DocTaxSettin
     place_of_supply: doc?.place_of_supply || (regime === "in_gst" ? supplierState(company) : ""),
     supply_type: doc?.supply_type === "inter" ? "inter" : "intra",
     reverse_charge: Boolean(doc?.reverse_charge),
+    discount_type: doc?.discount_type === "percent" ? "percent" : "flat",
+    discount_value: Math.max(0, num(doc?.discount_value)),
   };
 }
 
@@ -219,32 +227,42 @@ export function applyTaxPatch<L extends TaxLine>(
 export function computeDocTax(items: TaxLine[], s: DocTaxSettings) {
   const r2 = (n: number) => Math.round(n * 100) / 100;
   let subtotal = 0;
-  let lineTax = 0;
+  let rawLineTax = 0;
   for (const i of items) {
     if (i.is_included) continue;
     const amount = num(i.quantity) * num(i.unit_price);
     subtotal += amount;
-    if (s.taxApplicable && i.tax_category !== "zero" && i.tax_category !== "exempt") lineTax += (amount * num(i.tax_rate)) / 100;
+    if (s.taxApplicable && i.tax_category !== "zero" && i.tax_category !== "exempt") rawLineTax += (amount * num(i.tax_rate)) / 100;
   }
-  lineTax = r2(lineTax);
+  const cleanSubtotal = r2(subtotal);
+  const rawDiscVal = Math.max(0, num(s.discount_value));
+  const discount = s.discount_type === "percent"
+    ? r2((cleanSubtotal * Math.min(rawDiscVal, 100)) / 100)
+    : r2(Math.min(rawDiscVal, cleanSubtotal));
+  const taxable = r2(Math.max(cleanSubtotal - discount, 0));
+  const ratio = subtotal > 0 ? taxable / subtotal : 0;
+  const lineTax = r2(rawLineTax * ratio);
   const reverseCharge = s.taxApplicable && s.reverse_charge ? lineTax : 0;
   const tax = reverseCharge ? 0 : lineTax;
   const split = s.tax_regime === "in_gst" && tax > 0;
   const igst = split && s.supply_type === "inter" ? tax : 0;
   const cgst = split && s.supply_type !== "inter" ? r2(tax / 2) : 0;
   const sgst = split && s.supply_type !== "inter" ? r2(tax - cgst) : 0;
-  return { subtotal: r2(subtotal), tax, cgst, sgst, igst, reverseCharge, total: r2(subtotal + tax) };
+  return { subtotal: cleanSubtotal, discount, taxable, tax, cgst, sgst, igst, reverseCharge, total: r2(taxable + tax) };
 }
 
 /** Fields sent to the API alongside the line items. */
 export function taxPayload(s: DocTaxSettings) {
   const cfg = SALES_TAX_REGIMES[s.tax_regime];
+  const rawDisc = Math.max(0, num(s.discount_value));
   return {
     tax_regime: s.tax_regime,
     customer_tax_id: s.taxApplicable || s.customer_tax_id ? s.customer_tax_id : "",
     place_of_supply: cfg.showPlaceOfSupply ? s.place_of_supply : "",
     supply_type: s.tax_regime === "in_gst" ? s.supply_type : "intra",
     reverse_charge: s.taxApplicable && s.reverse_charge,
+    discount_type: s.discount_type === "percent" ? "percent" : "flat",
+    discount_value: s.discount_type === "percent" ? Math.min(rawDisc, 100) : rawDisc,
   };
 }
 

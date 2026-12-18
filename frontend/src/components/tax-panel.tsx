@@ -205,33 +205,87 @@ export function LineTaxRate({
   );
 }
 
-/** Subtotal, CGST/SGST/IGST or VAT, total and the reverse-charge note. */
+/** Subtotal, optional discount input/row, CGST/SGST/IGST or VAT, total and reverse-charge note. */
 export function DocTaxTotals({
   totals,
   settings,
   currency,
+  onChange,
   className = "",
 }: {
   totals: ReturnType<typeof computeDocTax>;
   settings: DocTaxSettings;
   currency: string;
+  onChange?: (patch: Partial<DocTaxSettings>) => void;
   className?: string;
 }) {
   const cfg = SALES_TAX_REGIMES[settings.tax_regime];
-  const row = (label: string, value: number) => (
-    <div className="flex justify-between gap-6 text-muted">
+  const row = (label: string, value: number, accentClass = "text-muted") => (
+    <div className={`flex justify-between gap-6 ${accentClass}`}>
       <span>{label}</span>
       <span className="font-mono">{formatCurrency(value, currency)}</span>
     </div>
   );
+  const currSymbol = formatCurrency(0, currency).replace(/[\d.,\s-]/g, "") || currency;
   return (
-    <div className={`space-y-1 text-sm ${className}`}>
+    <div className={`space-y-1.5 text-sm ${className}`}>
       {row("Subtotal", totals.subtotal)}
+      {onChange ? (
+        <div className="flex items-center justify-between gap-3 text-muted py-0.5">
+          <div className="flex items-center gap-1.5">
+            <span>Discount</span>
+            <div className="inline-flex rounded border border-line bg-paper overflow-hidden text-[10px] font-semibold">
+              <button
+                type="button"
+                onClick={() => onChange({ discount_type: "flat" })}
+                className={`px-1.5 py-0.5 transition-colors ${settings.discount_type !== "percent" ? "bg-ink text-bone" : "text-muted hover:text-ink"}`}
+                title="Flat amount discount"
+              >
+                {currSymbol}
+              </button>
+              <button
+                type="button"
+                onClick={() => onChange({ discount_type: "percent" })}
+                className={`px-1.5 py-0.5 transition-colors ${settings.discount_type === "percent" ? "bg-ink text-bone" : "text-muted hover:text-ink"}`}
+                title="Percentage discount"
+              >
+                %
+              </button>
+            </div>
+            <input
+              type="number"
+              min="0"
+              max={settings.discount_type === "percent" ? 100 : undefined}
+              step="0.01"
+              aria-label="Discount value"
+              placeholder="0"
+              value={settings.discount_value || ""}
+              onChange={(e) => {
+                const raw = Math.max(0, parseFloat(e.target.value) || 0);
+                onChange({ discount_value: settings.discount_type === "percent" ? Math.min(raw, 100) : raw });
+              }}
+              className="w-20 px-2 py-0.5 bg-paper border border-line rounded text-xs font-mono text-ink text-right outline-none focus:border-ink"
+            />
+          </div>
+          <span className={`font-mono ${totals.discount > 0 ? "text-emerald-700 font-medium" : ""}`}>
+            {totals.discount > 0 ? `-${formatCurrency(totals.discount, currency)}` : formatCurrency(0, currency)}
+          </span>
+        </div>
+      ) : (
+        totals.discount > 0 && row(
+          settings.discount_type === "percent" && settings.discount_value > 0
+            ? `Discount (${settings.discount_value}%)`
+            : "Discount",
+          -totals.discount,
+          "text-emerald-700"
+        )
+      )}
+      {totals.discount > 0 && totals.tax > 0 && row("Taxable Value", totals.taxable)}
       {totals.igst > 0 && row("IGST", totals.igst)}
       {totals.cgst > 0 && row("CGST", totals.cgst)}
       {totals.sgst > 0 && row("SGST", totals.sgst)}
       {totals.tax > 0 && !totals.igst && !totals.cgst && row(cfg.taxName, totals.tax)}
-      <div className="flex justify-between gap-6 font-semibold text-ink pt-1 border-t border-line">
+      <div className="flex justify-between gap-6 font-semibold text-ink pt-1.5 border-t border-line">
         <span>Total</span>
         <span className="font-mono">{formatCurrency(totals.total, currency)}</span>
       </div>
@@ -261,6 +315,9 @@ export function invoiceTitle(doc: any) {
 export function DocTaxBreakdown({ doc, currency, rowClassName }: { doc: any; currency: string; rowClassName: string }) {
   const n = (v: unknown) => parseFloat(String(v ?? "0")) || 0;
   const taxName = TAX_NAMES[doc?.tax_regime || ""] || "Tax";
+  const discAmt = n(doc?.discount_amount);
+  const discVal = n(doc?.discount_value);
+  const discLabel = doc?.discount_type === "percent" && discVal > 0 ? `Discount (${discVal}%)` : "Discount";
   const rows: [string, number][] = [];
   if (n(doc?.igst_amount)) rows.push(["IGST", n(doc.igst_amount)]);
   else if (n(doc?.cgst_amount) || n(doc?.sgst_amount)) rows.push(["CGST", n(doc.cgst_amount)], ["SGST", n(doc.sgst_amount)]);
@@ -284,6 +341,12 @@ export function DocTaxBreakdown({ doc, currency, rowClassName }: { doc: any; cur
   }
   return (
     <>
+      {discAmt > 0 && (
+        <div className={rowClassName}>
+          <span>{discLabel}</span>
+          <span className="text-emerald-700">-{formatCurrency(discAmt, currency)}</span>
+        </div>
+      )}
       {rows.map(([label, value]) => (
         <div key={label} className={rowClassName}>
           <span>{label}</span>

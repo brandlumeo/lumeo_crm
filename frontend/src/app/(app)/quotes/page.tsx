@@ -1652,7 +1652,7 @@ function QuotesPageContent() {
                       <div className="text-xs text-muted">
                         Total investment calculated for quotation:
                       </div>
-                      <DocTaxTotals className="sm:min-w-[260px]" totals={quoteTotals} settings={taxSettings} currency={currency} />
+                      <DocTaxTotals className="sm:min-w-[290px]" totals={quoteTotals} settings={taxSettings} currency={currency} onChange={patchTax} />
                     </div>
                   </div>
                 </div>
