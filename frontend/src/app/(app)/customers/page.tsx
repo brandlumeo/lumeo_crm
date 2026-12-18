@@ -309,11 +309,11 @@ export default function CustomersPage() {
               </select>
             </label>
             <label>
-              <span className="label">Tax ID (GSTIN / TRN)</span>
+              <span className="label">Tax ID (GSTIN / TRN) <span className="text-muted font-normal">(Optional)</span></span>
               <input
                 className="input font-mono uppercase"
                 maxLength={30}
-                placeholder="e.g. 29ABCDE1234F1Z5 or 100123456700003"
+                placeholder="Optional · e.g. 29ABCDE1234F1Z5"
                 value={form.tax_id || ""}
                 onChange={(event) => setForm((current) => ({ ...current, tax_id: event.target.value.toUpperCase().replace(/[\s-]/g, "") }))}
               />

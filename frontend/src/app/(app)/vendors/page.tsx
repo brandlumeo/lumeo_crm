@@ -293,12 +293,12 @@ export default function VendorsPage() {
               </div>
 
               <div className="space-y-1.5">
-                <label className="text-[12px] font-medium text-ink flex items-center gap-1.5 mb-1"><FileText className="w-3.5 h-3.5 text-muted"/> Tax / GST / VAT ID</label>
+                <label className="text-[12px] font-medium text-ink flex items-center gap-1.5 mb-1"><FileText className="w-3.5 h-3.5 text-muted"/> Tax / GST / VAT ID <span className="text-muted font-normal">(Optional)</span></label>
                 <input
                   className="w-full px-3.5 py-2.5 bg-bone border border-line rounded-lg text-sm outline-none focus:border-ink focus:bg-paper transition-all"
                   value={form.tax_id}
                   onChange={(event) => setForm({ ...form, tax_id: event.target.value })}
-                  placeholder="e.g. AB12345678"
+                  placeholder="Optional · e.g. AB12345678"
                 />
               </div>
 

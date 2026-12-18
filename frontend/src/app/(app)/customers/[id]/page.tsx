@@ -410,12 +410,12 @@ export default function CustomerDetailPage({ params }: { params: Promise<{ id: s
                   </select>
                 </div>
                 <div>
-                  <label className="label">Tax ID (GSTIN / TRN)</label>
+                  <label className="label">Tax ID (GSTIN / TRN) <span className="text-muted font-normal">(Optional)</span></label>
                   <input
                     type="text"
                     className="input font-mono uppercase"
                     maxLength={30}
-                    placeholder="e.g. 29ABCDE1234F1Z5"
+                    placeholder="Optional · e.g. 29ABCDE1234F1Z5"
                     value={formData.tax_id}
                     onChange={(e) => setFormData({ ...formData, tax_id: e.target.value.toUpperCase().replace(/[\s-]/g, "") })}
                   />

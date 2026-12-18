@@ -302,6 +302,10 @@ class LeadSerializer(CompanyScopedSerializer):
 
 class CustomerSerializer(CompanyScopedSerializer):
     has_portal_access = serializers.SerializerMethodField()
+    tax_id = serializers.CharField(max_length=30, required=False, allow_blank=True, allow_null=True, default="")
+
+    def validate_tax_id(self, value):
+        return (value or "").strip()
 
     class Meta:
         model = Customer
