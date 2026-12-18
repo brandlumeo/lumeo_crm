@@ -14,7 +14,7 @@ from rest_framework import permissions, serializers, views
 from rest_framework.parsers import FormParser, MultiPartParser
 from rest_framework.response import Response
 
-from accounts.models import User
+from accounts.models import User, WorkspaceMembership
 from companies.models import Company, PlatformAuditLog, PlatformSettings, PlatformSupportReply, PlatformSupportTicket
 from subscriptions.models import PLAN_LIMIT_KEYS, PLAN_LIMITS, Plan, Subscription, get_plan_catalog
 
@@ -73,6 +73,15 @@ def user_row(u):
         "role": u.role,
         "designation": getattr(u, "designation", "") or "",
         "company": {"id": str(u.company_id), "name": u.company.name} if u.company_id else None,
+        "workspaces": [
+            {
+                "id": str(entry["company"].id),
+                "name": entry["company"].name,
+                "role": entry["role"],
+                "is_primary": entry["is_primary"],
+            }
+            for entry in u.get_accessible_workspaces()
+        ],
         "is_active": u.is_active,
         "is_staff": u.is_staff,
         "is_superuser": u.is_superuser,
@@ -285,7 +294,25 @@ class SaasTenantDetailView(SaasBaseView):
                 recent.append({"type": label, "title": getattr(obj, title_field), "created_at": obj.created_at})
         recent.sort(key=lambda r: r["created_at"], reverse=True)
 
-        team = [user_row(u) for u in User.objects.filter(company=company).select_related("company").order_by("-is_active", "role", "first_name")]
+        primary_team = list(
+            User.objects.filter(company=company)
+            .select_related("company")
+            .prefetch_related("workspace_memberships__company")
+            .order_by("-is_active", "role", "first_name")
+        )
+        primary_ids = {u.id for u in primary_team}
+        extra_members = (
+            WorkspaceMembership.objects.filter(company=company, is_active=True)
+            .exclude(user_id__in=primary_ids)
+            .select_related("user__company")
+            .prefetch_related("user__workspace_memberships__company")
+        )
+        team = [user_row(u) for u in primary_team]
+        for m in extra_members:
+            u = m.user
+            row_data = user_row(u)
+            row_data["role"] = m.role
+            team.append(row_data)
         return Response({
             **row,
             "contact": {
@@ -409,7 +436,7 @@ class SaasTenantBulkView(SaasBaseView):
 # ── Users ─────────────────────────────────────────────────────────────────────
 
 def filtered_users(request):
-    qs = User.objects.select_related("company")
+    qs = User.objects.select_related("company").prefetch_related("workspace_memberships__company")
     search = (request.query_params.get("search") or "").strip()
     if search:
         qs = qs.filter(Q(email__icontains=search) | Q(first_name__icontains=search) | Q(last_name__icontains=search) | Q(username__icontains=search) | Q(company__name__icontains=search))
@@ -427,7 +454,10 @@ def filtered_users(request):
         qs = qs.filter(Q(is_superuser=True) | Q(is_staff=True))
     company = request.query_params.get("company")
     if company:
-        qs = qs.filter(company_id=company)
+        qs = qs.filter(
+            Q(company_id=company)
+            | Q(workspace_memberships__company_id=company, workspace_memberships__is_active=True)
+        ).distinct()
     ordering = request.query_params.get("ordering") or "-date_joined"
     allowed = {"date_joined", "-date_joined", "last_login", "-last_login", "email", "-email", "first_name", "-first_name"}
     return qs.order_by(ordering if ordering in allowed else "-date_joined")
@@ -468,6 +498,80 @@ class SaasUserDetailView(SaasBaseView):
         target.save(update_fields=["is_active"])
         audit(request, "user.activate" if active else "user.deactivate",
               f"{'Activated' if active else 'Deactivated'} {target.email}", company=target.company, target_user=target)
+        return Response(user_row(target))
+
+
+class SaasUserWorkspacesView(SaasBaseView):
+    """GET / PUT /saas/users/<id>/workspaces/ — assign or revoke multi-workspace owner/admin access."""
+
+    ALLOWED_ROLES = {User.Role.OWNER, User.Role.ADMIN, User.Role.MANAGER, User.Role.STAFF}
+
+    def get(self, request, pk):
+        target = get_object_or_404(
+            User.objects.select_related("company").prefetch_related("workspace_memberships__company"),
+            pk=pk,
+        )
+        companies = [
+            {"id": str(c.id), "name": c.name, "slug": c.slug, "status": c.status}
+            for c in Company.objects.order_by("name")
+        ]
+        return Response({
+            "user": user_row(target),
+            "companies": companies,
+        })
+
+    def put(self, request, pk):
+        target = get_object_or_404(
+            User.objects.select_related("company").prefetch_related("workspace_memberships__company"),
+            pk=pk,
+        )
+        raw_items = request.data.get("memberships")
+        if not isinstance(raw_items, list):
+            return Response({"detail": "memberships must be a list of {company_id, role}."}, status=400)
+
+        desired = {}
+        for item in raw_items:
+            if not isinstance(item, dict) or not item.get("company_id"):
+                continue
+            cid = str(item["company_id"])
+            role = str(item.get("role") or User.Role.OWNER).strip().lower()
+            if role not in self.ALLOWED_ROLES:
+                return Response({"detail": f"Invalid workspace role: {role}."}, status=400)
+            desired[cid] = role
+
+        companies_by_id = {str(c.id): c for c in Company.objects.filter(pk__in=list(desired.keys()))}
+        missing = [cid for cid in desired if cid not in companies_by_id]
+        if missing:
+            return Response({"detail": f"Unknown company id(s): {', '.join(missing)}."}, status=400)
+
+        home_id = str(target.company_id) if target.company_id else None
+        extra_ids = set()
+        for cid, role in desired.items():
+            company = companies_by_id[cid]
+            if cid == home_id:
+                if role != target.role:
+                    target.role = role
+                    target.save(update_fields=["role"])
+                continue
+            extra_ids.add(company.id)
+            WorkspaceMembership.objects.update_or_create(
+                user=target,
+                company=company,
+                defaults={"role": role, "is_active": True},
+            )
+
+        WorkspaceMembership.objects.filter(user=target, is_active=True).exclude(company_id__in=extra_ids).update(is_active=False)
+        target.refresh_from_db()
+        target = User.objects.select_related("company").prefetch_related("workspace_memberships__company").get(pk=target.pk)
+        linked_names = [w["name"] for w in user_row(target)["workspaces"]]
+        audit(
+            request,
+            "user.workspaces",
+            f"Updated workspace access for {target.email}: {', '.join(linked_names) or 'none'}",
+            company=target.company,
+            target_user=target,
+            workspaces=linked_names,
+        )
         return Response(user_row(target))
 
 

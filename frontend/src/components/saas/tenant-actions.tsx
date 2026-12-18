@@ -1,11 +1,11 @@
 "use client";
 
-import { useState } from "react";
-import { useQueryClient } from "@tanstack/react-query";
+import { useEffect, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { CalendarPlus, Crown, LogIn, Pause, Play, ShieldAlert } from "lucide-react";
-import { inr, saasApi, startImpersonation, type PlanKey, type TenantRow } from "@/lib/saas";
-import { Button, Field, Modal, Segmented, inputCls } from "@/components/saas/ui";
+import { Building2, CalendarPlus, Crown, LogIn, Pause, Play, Search, ShieldAlert } from "lucide-react";
+import { inr, saasApi, startImpersonation, type PlanKey, type SaasUser, type TenantRow } from "@/lib/saas";
+import { Badge, Button, Field, Modal, Segmented, Skeleton, StatusBadge, inputCls } from "@/components/saas/ui";
 
 const PLANS: { key: PlanKey; label: string; monthly: number; yearly: number }[] = [
   { key: "free", label: "Free Trial", monthly: 0, yearly: 0 },
@@ -214,5 +214,144 @@ export function TenantActionBar({ tenant, prices }: { tenant: TenantRow; prices?
         <ImpersonateModal userId={tenant.owner.id} userName={tenant.owner.name} companyName={tenant.name} open onOpenChange={(v) => !v && setModal(null)} />
       )}
     </>
+  );
+}
+
+export function UserWorkspacesModal({
+  user,
+  open,
+  onOpenChange,
+}: {
+  user: SaasUser;
+  open: boolean;
+  onOpenChange: (v: boolean) => void;
+}) {
+  const refresh = useTenantRefresh();
+  const { data, isLoading } = useQuery({
+    queryKey: ["saas", "user-workspaces", user.id],
+    queryFn: () => saasApi.userWorkspaces(user.id),
+    enabled: open,
+  });
+  const [selected, setSelected] = useState<Record<string, string>>({});
+  const [filter, setFilter] = useState("");
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    if (!data?.user?.workspaces) return;
+    const init: Record<string, string> = {};
+    for (const ws of data.user.workspaces) {
+      init[ws.id] = ws.role || "owner";
+    }
+    setSelected(init);
+  }, [data]);
+
+  const homeId = data?.user?.company?.id || user.company?.id || "";
+  const companies = (data?.companies || []).filter(
+    (c) => !filter.trim() || c.name.toLowerCase().includes(filter.trim().toLowerCase()),
+  );
+
+  const toggle = (companyId: string) => {
+    if (companyId === homeId) return;
+    setSelected((prev) => {
+      const next = { ...prev };
+      if (next[companyId]) delete next[companyId];
+      else next[companyId] = "owner";
+      return next;
+    });
+  };
+
+  const save = async () => {
+    setSaving(true);
+    try {
+      const memberships = Object.entries(selected).map(([company_id, role]) => ({ company_id, role }));
+      await saasApi.updateUserWorkspaces(user.id, memberships);
+      toast.success(`Updated workspace access for ${user.name}`);
+      refresh();
+      onOpenChange(false);
+    } catch (err) {
+      toast.error(errorText(err, "Couldn't update workspace access"));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <Modal
+      open={open}
+      onOpenChange={onOpenChange}
+      title="Workspace Access"
+      description={`${user.name} (${user.email}) — select which company workspaces this account can open and manage.`}
+      footer={
+        <>
+          <Button variant="ghost" onClick={() => onOpenChange(false)}>
+            Cancel
+          </Button>
+          <Button variant="gold" loading={saving || isLoading} onClick={save}>
+            Save Access
+          </Button>
+        </>
+      }
+    >
+      <div className="space-y-4">
+        <div className="relative">
+          <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-white/30" />
+          <input
+            className={`${inputCls} pl-9`}
+            placeholder="Filter companies..."
+            value={filter}
+            onChange={(e) => setFilter(e.target.value)}
+          />
+        </div>
+
+        {isLoading ? (
+          <div className="space-y-2">
+            {[0, 1, 2, 3].map((i) => (
+              <Skeleton key={i} className="h-11" />
+            ))}
+          </div>
+        ) : (
+          <div className="max-h-72 overflow-y-auto divide-y divide-white/[0.06] rounded-xl border border-white/[0.08] bg-white/[0.02]">
+            {companies.map((c) => {
+              const isPrimary = c.id === homeId;
+              const isChecked = isPrimary || Boolean(selected[c.id]);
+              const role = selected[c.id] || "owner";
+              return (
+                <div key={c.id} className="flex items-center justify-between gap-3 px-3.5 py-2.5">
+                  <label className="flex items-center gap-2.5 min-w-0 cursor-pointer flex-1">
+                    <input
+                      type="checkbox"
+                      className="accent-[#D9B97A] shrink-0"
+                      checked={isChecked}
+                      disabled={isPrimary}
+                      onChange={() => toggle(c.id)}
+                    />
+                    <Building2 className="h-3.5 w-3.5 text-white/40 shrink-0" />
+                    <span className="truncate text-[13px] text-white/90">{c.name}</span>
+                    {isPrimary && (
+                      <Badge className="border-[#D9B97A]/30 bg-[#D9B97A]/10 text-[#E9D3A3] shrink-0">
+                        Primary
+                      </Badge>
+                    )}
+                    <StatusBadge status={c.status} />
+                  </label>
+                  {isChecked && (
+                    <select
+                      value={role}
+                      onChange={(e) => setSelected((prev) => ({ ...prev, [c.id]: e.target.value }))}
+                      className="rounded-lg border border-white/10 bg-[#141210] px-2 py-1 text-[12px] text-white outline-none"
+                    >
+                      <option value="owner">Owner</option>
+                      <option value="admin">Admin</option>
+                      <option value="manager">Manager</option>
+                      <option value="staff">Staff</option>
+                    </select>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+    </Modal>
   );
 }

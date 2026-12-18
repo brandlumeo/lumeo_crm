@@ -282,7 +282,12 @@ export function Sidebar({ onClose }: { onClose?: () => void }) {
         )}
       </div>
 
-      <WorkspaceSwitcher workspaceName={workspaceName} workspaceState={workspaceState} />
+      <WorkspaceSwitcher
+        workspaceName={workspaceName}
+        workspaceState={workspaceState}
+        currentCompanyId={company?.id ? String(company.id) : undefined}
+        workspaces={mounted ? user?.workspaces : undefined}
+      />
 
       <nav className="flex flex-col gap-0.5">
         <div className="text-[10px] uppercase tracking-[0.12em] text-muted px-2 mb-1.5">

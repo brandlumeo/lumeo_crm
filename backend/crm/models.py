@@ -98,7 +98,7 @@ class Lead(models.Model):
 
     def clean(self):
         super().clean()
-        if self.assigned_to_id and self.assigned_to.company_id != self.company_id:
+        if self.assigned_to_id and not self.assigned_to.has_company_access(self.company_id):
             raise ValidationError(
                 {"assigned_to": "Assigned user must belong to the same company."}
             )
@@ -189,7 +189,7 @@ class Deal(models.Model):
 
     def clean(self):
         super().clean()
-        if self.assigned_to_id and self.assigned_to.company_id != self.company_id:
+        if self.assigned_to_id and not self.assigned_to.has_company_access(self.company_id):
             raise ValidationError(
                 {"assigned_to": "Assigned user must belong to the same company."}
             )
@@ -341,7 +341,7 @@ class Task(models.Model):
 
     def clean(self):
         super().clean()
-        if self.assigned_to_id and self.assigned_to.company_id != self.company_id:
+        if self.assigned_to_id and not self.assigned_to.has_company_access(self.company_id):
             raise ValidationError(
                 {"assigned_to": "Assigned user must belong to the same company."}
             )

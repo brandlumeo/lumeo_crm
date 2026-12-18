@@ -267,6 +267,7 @@ CORS_ALLOW_HEADERS = list(default_headers) + [
     'cache-control',
     'pragma',
     'expires',
+    'x-workspace-id',
 ]
 
 # C2 fix: lock down CORS — only allow listed origins, never all origins in production

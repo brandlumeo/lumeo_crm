@@ -19,14 +19,14 @@ from rest_framework_simplejwt.exceptions import TokenError
 
 from .cookie_auth import COOKIE_ACCESS_TOKEN_NAME
 from companies.models import PlatformSettings
-from .models import User, TeamInvitation
+from .models import User, TeamInvitation, WorkspaceMembership
 from .serializers import UserSerializer, TeamInvitationSerializer
 
 logger = logging.getLogger(__name__)
 
 class MyRefreshToken(RefreshToken):
     @classmethod
-    def for_user(cls, user, record_login=True):
+    def for_user(cls, user, record_login=True, active_company_id=None):
         token = super().for_user(user)
         if record_login:
             # JWT logins don't go through Django's login(), so last_login was never set.
@@ -34,6 +34,8 @@ class MyRefreshToken(RefreshToken):
         token['first_name'] = user.first_name
         token['last_name'] = user.last_name
         token['username'] = user.username
+        if active_company_id:
+            token['active_company_id'] = str(active_company_id)
         return token
 
 VERIFY_SALT = "lumeo.email-verify"
@@ -394,10 +396,16 @@ class CookieTokenRefreshView(APIView):
             return response
 
         user_id = refresh.get("user_id")
-        if not User.objects.filter(pk=user_id, is_active=True).exists():
+        user = User.objects.filter(pk=user_id, is_active=True).first()
+        if user is None:
             response = Response({"detail": "Account is no longer active."}, status=status.HTTP_401_UNAUTHORIZED)
             _clear_auth_cookies(response)
             return response
+
+        active_company_id = refresh.get("active_company_id")
+        if active_company_id and not refresh.get("imp"):
+            if user.resolve_workspace(active_company_id) is None:
+                refresh.payload.pop("active_company_id", None)
 
         if not refresh.get("imp"):
             # Sliding session: every refresh gets a fresh lifetime, so people who keep using
@@ -565,6 +573,45 @@ class MeView(APIView):
             return Response(serializer.data)
         return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
+
+class SwitchWorkspaceView(APIView):
+    """POST /api/v1/accounts/switch-workspace/ {company_id} -> re-scope JWT to another accessible workspace."""
+
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        if request.auth and request.auth.get("imp"):
+            return Response(
+                {"detail": "Workspace switching is disabled during admin impersonation."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        company_id = request.data.get("company_id")
+        if not company_id:
+            return Response(
+                {"detail": "company_id is required."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        resolved = request.user.resolve_workspace(company_id)
+        if resolved is None:
+            return Response(
+                {"detail": "You do not have access to this workspace."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        company, role = resolved
+        request.user.activate_workspace(company, role)
+        refresh = MyRefreshToken.for_user(
+            request.user,
+            record_login=False,
+            active_company_id=str(company.id),
+        )
+        response = Response({
+            "access": str(refresh.access_token),
+            "refresh": str(refresh),
+            "user": UserSerializer(request.user).data,
+        })
+        _set_auth_cookies(response, refresh)
+        return response
+
 class PasswordUpdateView(APIView):
     permission_classes = [IsAuthenticated]
 
@@ -592,13 +639,29 @@ class TeamListView(APIView):
     permission_classes = [IsAuthenticated]
 
     def get(self, request):
-        users = User.objects.filter(company=request.user.company).exclude(role=User.Role.CUSTOMER)
+        primary_users = list(
+            User.objects.filter(company=request.user.company).exclude(role=User.Role.CUSTOMER)
+        )
+        primary_ids = {u.id for u in primary_users}
+        linked_memberships = (
+            WorkspaceMembership.objects.filter(company=request.user.company, is_active=True)
+            .exclude(user_id__in=primary_ids)
+            .exclude(user__role=User.Role.CUSTOMER)
+            .select_related("user")
+        )
+        linked_users = []
+        for membership in linked_memberships:
+            member = membership.user
+            member.activate_workspace(request.user.company, membership.role)
+            linked_users.append(member)
+
+        all_users = primary_users + linked_users
         invites = TeamInvitation.objects.filter(
             company=request.user.company,
             is_accepted=False
         )
         return Response({
-            "users": UserSerializer(users, many=True).data,
+            "users": UserSerializer(all_users, many=True).data,
             "invites": TeamInvitationSerializer(invites, many=True).data,
         })
 

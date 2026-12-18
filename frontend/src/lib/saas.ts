@@ -40,6 +40,7 @@ export type SaasUser = {
   role: string;
   designation: string;
   company: { id: string; name: string } | null;
+  workspaces?: { id: string; name: string; role: string; is_primary: boolean }[];
   is_active: boolean;
   is_staff: boolean;
   is_superuser: boolean;
@@ -305,6 +306,10 @@ export const saasApi = {
     api.post<TenantRow>(`/saas/tenants/${id}/${action}/`, body).then((r) => r.data),
   tenantBulk: (ids: string[], action: "suspend" | "reactivate") => api.post("/saas/tenants/bulk/", { ids, action }).then((r) => r.data),
   users: (p: Params) => api.get<Page<SaasUser>>("/saas/users/", { params: clean(p) }).then((r) => r.data),
+  userWorkspaces: (id: number) =>
+    api.get<{ user: SaasUser; companies: { id: string; name: string; slug: string; status: string }[] }>(`/saas/users/${id}/workspaces/`).then((r) => r.data),
+  updateUserWorkspaces: (id: number, memberships: { company_id: string; role: string }[]) =>
+    api.put<SaasUser>(`/saas/users/${id}/workspaces/`, { memberships }).then((r) => r.data),
   setUserActive: (id: number, is_active: boolean) => api.patch<SaasUser>(`/saas/users/${id}/`, { is_active }).then((r) => r.data),
   userBulk: (ids: number[], action: "activate" | "deactivate") => api.post("/saas/users/bulk/", { ids, action }).then((r) => r.data),
   billing: (p: Params) => api.get<BillingData>("/saas/billing/", { params: clean(p) }).then((r) => r.data),

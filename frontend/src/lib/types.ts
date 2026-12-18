@@ -188,9 +188,19 @@ export interface UserSummary {
   avatar?: string | null;
 }
 
+export interface WorkspaceOption {
+  id: string;
+  name: string;
+  slug: string;
+  status: string;
+  role: string;
+  is_primary: boolean;
+}
+
 export interface UserProfile extends UserSummary {
   email: string;
   company: CompanySummary | null;
+  workspaces?: WorkspaceOption[];
   avatar: string | null;
   designation?: string;
   department?: string;

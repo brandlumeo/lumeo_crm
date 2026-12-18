@@ -14,6 +14,7 @@ urlpatterns = [
     path("users/export/", v.SaasUserExportView.as_view(), name="saas-users-export"),
     path("users/bulk/", v.SaasUserBulkView.as_view(), name="saas-users-bulk"),
     path("users/<int:pk>/", v.SaasUserDetailView.as_view(), name="saas-user-detail"),
+    path("users/<int:pk>/workspaces/", v.SaasUserWorkspacesView.as_view(), name="saas-user-workspaces"),
     path("users/<int:pk>/impersonate/", v.SaasImpersonateView.as_view(), name="saas-user-impersonate"),
     path("impersonation/end/", v.SaasImpersonationEndView.as_view(), name="saas-impersonation-end"),
     path("billing/", v.SaasBillingView.as_view(), name="saas-billing"),

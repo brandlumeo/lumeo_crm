@@ -17,6 +17,7 @@ urlpatterns = [
     path("platform-flags/", views.PlatformFlagsView.as_view(), name="platform_flags"),
 
     path("me/", views.MeView.as_view(), name="me"),
+    path("switch-workspace/", views.SwitchWorkspaceView.as_view(), name="switch_workspace"),
     path("password/", views.PasswordUpdateView.as_view(), name="password_update"),
     path("team/", views.TeamListView.as_view(), name="team_list"),
     path("team/<int:pk>/", views.TeamMemberUpdateView.as_view(), name="team_member_update"),

@@ -41,6 +41,7 @@ def verify_totp(secret, code, window=1):
 
 class UserSerializer(serializers.ModelSerializer):
     company = serializers.SerializerMethodField()
+    workspaces = serializers.SerializerMethodField()
     two_factor_code = serializers.CharField(write_only=True, required=False, allow_blank=True)
 
     class Meta:
@@ -56,6 +57,7 @@ class UserSerializer(serializers.ModelSerializer):
             "employee_id",
             "department",
             "company",
+            "workspaces",
             "avatar",
             "timezone",
             "prefix",
@@ -88,6 +90,7 @@ class UserSerializer(serializers.ModelSerializer):
             "email",
             "role",
             "company",
+            "workspaces",
             "can_manage_team",
             "has_management_access",
             "is_superuser",
@@ -105,6 +108,19 @@ class UserSerializer(serializers.ModelSerializer):
             "slug": obj.company.slug,
             "status": obj.company.status,
         }
+
+    def get_workspaces(self, obj):
+        return [
+            {
+                "id": str(entry["company"].id),
+                "name": entry["company"].name,
+                "slug": entry["company"].slug,
+                "status": entry["company"].status,
+                "role": entry["role"],
+                "is_primary": entry["is_primary"],
+            }
+            for entry in obj.get_accessible_workspaces()
+        ]
 
     def validate(self, attrs):
         two_factor_enabled = attrs.get("two_factor_enabled")

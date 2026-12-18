@@ -1,5 +1,6 @@
 import re
 from django.contrib.auth import get_user_model
+from django.db.models import Q
 from rest_framework import serializers
 
 from companies.models import Company
@@ -9,6 +10,13 @@ from .models import Customer, Deal, Lead, Note, Task, Activity, Attachment, Prod
 
 
 User = get_user_model()
+
+
+def _company_users_queryset(company_id):
+    return User.objects.filter(
+        Q(company_id=company_id)
+        | Q(workspace_memberships__company_id=company_id, workspace_memberships__is_active=True)
+    ).distinct()
 
 
 class CompanySummarySerializer(serializers.ModelSerializer):
@@ -260,16 +268,14 @@ class LeadSerializer(CompanyScopedSerializer):
                 self.fields["assigned_to_id"].queryset = User.objects.all()
                 self.fields["category_ids"].child_relation.queryset = ServiceCategory.objects.all()
             elif user.company_id is not None:
-                self.fields["assigned_to_id"].queryset = User.objects.filter(
-                    company_id=user.company_id
-                )
+                self.fields["assigned_to_id"].queryset = _company_users_queryset(user.company_id)
                 self.fields["category_ids"].child_relation.queryset = ServiceCategory.objects.filter(
                     company_id=user.company_id
                 )
 
     def validate_company_relations(self, attrs, company):
         assigned_to = attrs.get("assigned_to", getattr(self.instance, "assigned_to", None))
-        if assigned_to and assigned_to.company_id != company.id:
+        if assigned_to and not assigned_to.has_company_access(company.id):
             raise serializers.ValidationError(
                 {"assigned_to_id": "Assigned user must belong to the same company."}
             )
@@ -368,13 +374,11 @@ class DealSerializer(CompanyScopedSerializer):
             if user.is_superuser:
                 self.fields["assigned_to_id"].queryset = User.objects.all()
             elif user.company_id is not None:
-                self.fields["assigned_to_id"].queryset = User.objects.filter(
-                    company_id=user.company_id
-                )
+                self.fields["assigned_to_id"].queryset = _company_users_queryset(user.company_id)
 
     def validate_company_relations(self, attrs, company):
         assigned_to = attrs.get("assigned_to", getattr(self.instance, "assigned_to", None))
-        if assigned_to and assigned_to.company_id != company.id:
+        if assigned_to and not assigned_to.has_company_access(company.id):
             raise serializers.ValidationError(
                 {"assigned_to_id": "Assigned user must belong to the same company."}
             )
@@ -561,9 +565,7 @@ class TaskSerializer(CompanyScopedSerializer):
                 self.fields["customer_id"].queryset = Customer.objects.all()
                 self.fields["project_id"].queryset = Project.objects.all()
             elif user.company_id is not None:
-                self.fields["assigned_to_id"].queryset = User.objects.filter(
-                    company_id=user.company_id
-                )
+                self.fields["assigned_to_id"].queryset = _company_users_queryset(user.company_id)
                 self.fields["lead_id"].queryset = Lead.objects.filter(company_id=user.company_id)
                 self.fields["deal_id"].queryset = Deal.objects.filter(company_id=user.company_id)
                 self.fields["customer_id"].queryset = Customer.objects.filter(company_id=user.company_id)
@@ -571,7 +573,7 @@ class TaskSerializer(CompanyScopedSerializer):
 
     def validate_company_relations(self, attrs, company):
         assigned_to = attrs.get("assigned_to", getattr(self.instance, "assigned_to", None))
-        if assigned_to and assigned_to.company_id != company.id:
+        if assigned_to and not assigned_to.has_company_access(company.id):
             raise serializers.ValidationError(
                 {"assigned_to_id": "Assigned user must belong to the same company."}
             )

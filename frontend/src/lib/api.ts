@@ -119,6 +119,7 @@ const endpoints = {
   refresh: "/accounts/token/refresh/",
   register: "/accounts/register/",
   me: "/accounts/me/",
+  switchWorkspace: "/accounts/switch-workspace/",
   password: "/accounts/password/",
   currentCompany: "/companies/current/",
   leads: "/crm/leads/",
@@ -489,6 +490,16 @@ export async function register(payload: Record<string, string>) {
 export async function fetchMe() {
   const { data } = await api.get<UserProfile>(endpoints.me);
   return data;
+}
+
+export async function switchWorkspace(companyId: string) {
+  const { data } = await api.post<{ access: string; refresh: string; user: UserProfile }>(
+    endpoints.switchWorkspace,
+    { company_id: companyId },
+  );
+  const rememberMe = isBrowser() ? Boolean(localStorage.getItem(ACCESS_TOKEN_KEY)) : true;
+  storeTokens({ access: data.access, refresh: data.refresh }, rememberMe);
+  return data.user;
 }
 
 export async function fetchCurrentCompany() {

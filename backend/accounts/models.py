@@ -114,6 +114,111 @@ class User(AbstractUser):
             or bool(self.can_manage_team or self.is_staff or self.is_superuser)
         )
 
+    def activate_workspace(self, company, role=None):
+        """Temporarily bind this user instance to another accessible workspace for the request."""
+        if company is None:
+            return
+        if not getattr(self, "_workspace_overridden", False):
+            self._home_company_id = self.company_id
+            self._home_role = self.role
+        self._workspace_overridden = True
+        self.company = company
+        if role:
+            self.role = role
+
+    def get_home_company_id(self):
+        if getattr(self, "_workspace_overridden", False):
+            return self._home_company_id
+        return self.company_id
+
+    def get_home_role(self):
+        if getattr(self, "_workspace_overridden", False):
+            return self._home_role
+        return self.role
+
+    def get_accessible_workspaces(self):
+        """Return deduplicated workspaces accessible to this user, primary first."""
+        home_company_id = self.get_home_company_id()
+        home_role = self.get_home_role()
+        items = {}
+
+        if self.pk:
+            memberships = (
+                self.workspace_memberships.filter(is_active=True)
+                .select_related("company")
+                .order_by("company__name")
+            )
+            for membership in memberships:
+                if membership.company_id:
+                    items[membership.company_id] = {
+                        "company": membership.company,
+                        "role": membership.role or home_role,
+                        "is_primary": membership.company_id == home_company_id,
+                    }
+
+        if home_company_id is not None:
+            if home_company_id not in items:
+                home_company = (
+                    self.company
+                    if self.company_id == home_company_id
+                    else Company.objects.filter(pk=home_company_id).first()
+                )
+                if home_company is not None:
+                    items[home_company_id] = {
+                        "company": home_company,
+                        "role": home_role,
+                        "is_primary": True,
+                    }
+            else:
+                items[home_company_id]["is_primary"] = True
+
+        return sorted(
+            items.values(),
+            key=lambda entry: (not entry["is_primary"], (entry["company"].name or "").lower()),
+        )
+
+    def resolve_workspace(self, company_id):
+        """Return (Company, role) if user can access company_id, else None."""
+        import uuid
+
+        if not company_id or not self.pk:
+            return None
+        try:
+            target_uuid = uuid.UUID(str(company_id))
+        except (ValueError, TypeError):
+            return None
+
+        home_company_id = self.get_home_company_id()
+        home_role = self.get_home_role()
+
+        membership = (
+            self.workspace_memberships.filter(company_id=target_uuid, is_active=True)
+            .select_related("company")
+            .first()
+        )
+        if membership:
+            return membership.company, (membership.role or home_role)
+
+        if home_company_id is not None and home_company_id == target_uuid:
+            home_company = (
+                self.company
+                if self.company_id == home_company_id
+                else Company.objects.filter(pk=home_company_id).first()
+            )
+            if home_company is not None:
+                return home_company, home_role
+
+        return None
+
+    def has_company_access(self, company_id):
+        if not company_id:
+            return False
+        if self.get_home_company_id() == company_id:
+            return True
+        if not self.pk:
+            return False
+        return self.workspace_memberships.filter(company_id=company_id, is_active=True).exists()
+
     def clean(self):
         super().clean()
         if not self.is_superuser and self.company_id is None:
@@ -128,8 +233,51 @@ class User(AbstractUser):
             random_bytes = secrets.token_bytes(10)
             secret = base64.b32encode(random_bytes).decode("utf-8")
             self.two_factor_secret = secret.rstrip("=")
+        if getattr(self, "_workspace_overridden", False):
+            # Never persist temporary per-request workspace overrides onto the User row.
+            active_company = self.company
+            active_role = self.role
+            self.company_id = self._home_company_id
+            self._state.fields_cache.pop("company", None)
+            self.role = self._home_role
+            try:
+                self.full_clean()
+                super().save(*args, **kwargs)
+            finally:
+                self.company = active_company
+                self.role = active_role
+            return
         self.full_clean()
         super().save(*args, **kwargs)
+
+
+class WorkspaceMembership(models.Model):
+    """Grants a single User account access to additional Company workspaces."""
+
+    user = models.ForeignKey(
+        User,
+        on_delete=models.CASCADE,
+        related_name="workspace_memberships",
+    )
+    company = models.ForeignKey(
+        Company,
+        on_delete=models.CASCADE,
+        related_name="workspace_memberships",
+    )
+    role = models.CharField(
+        max_length=50,
+        default=User.Role.OWNER,
+    )
+    is_active = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ("company__name",)
+        unique_together = ("user", "company")
+
+    def __str__(self):
+        return f"{self.user.email} -> {self.company.name} ({self.role})"
 
 
 class TeamInvitation(models.Model):

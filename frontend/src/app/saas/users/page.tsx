@@ -4,10 +4,10 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { Download, LogIn, Search, ShieldCheck, UserCheck, UserX, Users, X } from "lucide-react";
+import { Building2, Download, LogIn, Search, ShieldCheck, UserCheck, UserX, Users, X } from "lucide-react";
 import { downloadCsv, relTime, saasApi, shortDate, type SaasUser } from "@/lib/saas";
 import { Avatar, Badge, Button, Empty, PageHeader, Pagination, Panel, Segmented, Select, Skeleton, StatusBadge, Table, Td, Th, inputCls } from "@/components/saas/ui";
-import { ImpersonateModal } from "@/components/saas/tenant-actions";
+import { ImpersonateModal, UserWorkspacesModal } from "@/components/saas/tenant-actions";
 
 type State = "" | "active" | "inactive" | "dormant" | "admins";
 
@@ -22,6 +22,7 @@ export default function SaasUsersPage() {
   const [selected, setSelected] = useState<Set<number>>(new Set());
   const [busy, setBusy] = useState(false);
   const [loginAs, setLoginAs] = useState<SaasUser | null>(null);
+  const [workspaceUser, setWorkspaceUser] = useState<SaasUser | null>(null);
 
   useEffect(() => {
     const t = setTimeout(() => setQ(search), 300);
@@ -150,7 +151,18 @@ export default function SaasUsersPage() {
                         </div>
                       </div>
                     </Td>
-                    <Td>{u.company ? <Link href={`/saas/companies/${u.company.id}`} className="text-white/70 hover:text-[#E9D3A3]">{u.company.name}</Link> : <span className="text-white/30">—</span>}</Td>
+                    <Td>
+                      {u.company ? (
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <Link href={`/saas/companies/${u.company.id}`} className="text-white/70 hover:text-[#E9D3A3]">{u.company.name}</Link>
+                          {(u.workspaces?.length || 0) > 1 && (
+                            <Badge className="border-[#D9B97A]/25 bg-[#D9B97A]/10 text-[#E9D3A3]">
+                              +{u.workspaces!.length - 1} more
+                            </Badge>
+                          )}
+                        </div>
+                      ) : <span className="text-white/30">—</span>}
+                    </Td>
                     <Td>{u.is_superuser ? <Badge className="border-[#D9B97A]/30 bg-[#D9B97A]/10 text-[#E9D3A3]">Super admin</Badge> : <span className="capitalize text-white/60">{u.role}</span>}</Td>
                     <Td><StatusBadge status={u.is_active ? "active" : "inactive"} /></Td>
                     <Td className="text-white/50">{relTime(u.last_login)}</Td>
@@ -158,6 +170,9 @@ export default function SaasUsersPage() {
                     <Td className="text-right">
                       {!u.is_superuser && (
                         <div className="inline-flex gap-1.5">
+                          <button onClick={() => setWorkspaceUser(u)} title="Manage workspace access" className="rounded-lg border border-white/10 p-1.5 text-white/50 transition hover:border-[#D9B97A]/40 hover:text-[#E9D3A3]">
+                            <Building2 className="h-3.5 w-3.5" />
+                          </button>
                           {u.is_active && !u.is_staff && u.company && (
                             <button onClick={() => setLoginAs(u)} title="Log in as this user" className="rounded-lg border border-white/10 p-1.5 text-white/50 transition hover:border-[#D9B97A]/40 hover:text-[#E9D3A3]">
                               <LogIn className="h-3.5 w-3.5" />
@@ -180,6 +195,7 @@ export default function SaasUsersPage() {
       </Panel>
 
       {loginAs && <ImpersonateModal userId={loginAs.id} userName={loginAs.name} companyName={loginAs.company?.name || ""} open onOpenChange={(v) => !v && setLoginAs(null)} />}
+      {workspaceUser && <UserWorkspacesModal user={workspaceUser} open onOpenChange={(v) => !v && setWorkspaceUser(null)} />}
     </div>
   );
 }
