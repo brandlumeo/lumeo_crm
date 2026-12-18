@@ -343,10 +343,10 @@ function DeliveryNotesContent() {
   }, [sourceType, invoices, quotes, orders]);
 
   return (
-    <div className="p-4 sm:p-8 max-w-7xl mx-auto space-y-6 sm:space-y-8 animate-fade-in">
+    <div className="p-4 sm:p-8 pb-24 sm:pb-8 w-full min-w-0 max-w-7xl mx-auto space-y-6 sm:space-y-8 animate-fade-in">
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
+        <div className="min-w-0">
           <h1 className="text-2xl sm:text-3xl font-serif text-ink tracking-tight">Delivery Notes</h1>
           <p className="text-sm text-muted mt-1">
             Create, print, and track customer delivery notes generated from Invoices, Quotes, or Orders.
@@ -354,7 +354,7 @@ function DeliveryNotesContent() {
         </div>
         <button
           onClick={handleOpenCreate}
-          className="inline-flex items-center justify-center gap-2 bg-ink text-paper hover:opacity-90 font-medium px-4 py-2.5 rounded-lg text-sm transition-all shadow-sm"
+          className="inline-flex items-center justify-center gap-2 bg-ink text-paper hover:opacity-90 font-medium px-4 py-2.5 rounded-lg text-sm transition-all shadow-sm w-full sm:w-auto shrink-0"
         >
           <Plus className="w-4 h-4" />
           New Delivery Note
@@ -362,37 +362,37 @@ function DeliveryNotesContent() {
       </div>
 
       {/* KPI Strip */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="bg-paper border border-line rounded-xl p-4 shadow-sm">
-          <div className="flex items-center justify-between text-xs uppercase tracking-wider text-muted font-medium">
-            Total Notes <Truck className="w-4 h-4 text-muted" />
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+        <div className="bg-paper border border-line rounded-xl p-3.5 sm:p-4 shadow-sm min-w-0">
+          <div className="flex items-center justify-between gap-1 text-[11px] sm:text-xs uppercase tracking-wider text-muted font-medium">
+            <span className="truncate">Total Notes</span> <Truck className="w-4 h-4 text-muted shrink-0" />
           </div>
-          <div className="text-2xl font-serif text-ink mt-2 tabular-nums">{stats.total}</div>
+          <div className="text-xl sm:text-2xl font-serif text-ink mt-2 tabular-nums">{stats.total}</div>
         </div>
-        <div className="bg-paper border border-line rounded-xl p-4 shadow-sm">
-          <div className="flex items-center justify-between text-xs uppercase tracking-wider text-muted font-medium">
-            Draft <Clock className="w-4 h-4 text-stone-500" />
+        <div className="bg-paper border border-line rounded-xl p-3.5 sm:p-4 shadow-sm min-w-0">
+          <div className="flex items-center justify-between gap-1 text-[11px] sm:text-xs uppercase tracking-wider text-muted font-medium">
+            <span className="truncate">Draft</span> <Clock className="w-4 h-4 text-stone-500 shrink-0" />
           </div>
-          <div className="text-2xl font-serif text-ink mt-2 tabular-nums">{stats.draft}</div>
+          <div className="text-xl sm:text-2xl font-serif text-ink mt-2 tabular-nums">{stats.draft}</div>
         </div>
-        <div className="bg-paper border border-line rounded-xl p-4 shadow-sm">
-          <div className="flex items-center justify-between text-xs uppercase tracking-wider text-muted font-medium">
-            In Transit <Package className="w-4 h-4 text-blue-600" />
+        <div className="bg-paper border border-line rounded-xl p-3.5 sm:p-4 shadow-sm min-w-0">
+          <div className="flex items-center justify-between gap-1 text-[11px] sm:text-xs uppercase tracking-wider text-muted font-medium">
+            <span className="truncate">In Transit</span> <Package className="w-4 h-4 text-blue-600 shrink-0" />
           </div>
-          <div className="text-2xl font-serif text-ink mt-2 tabular-nums">{stats.active}</div>
+          <div className="text-xl sm:text-2xl font-serif text-ink mt-2 tabular-nums">{stats.active}</div>
         </div>
-        <div className="bg-paper border border-line rounded-xl p-4 shadow-sm">
-          <div className="flex items-center justify-between text-xs uppercase tracking-wider text-muted font-medium">
-            Delivered <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+        <div className="bg-paper border border-line rounded-xl p-3.5 sm:p-4 shadow-sm min-w-0">
+          <div className="flex items-center justify-between gap-1 text-[11px] sm:text-xs uppercase tracking-wider text-muted font-medium">
+            <span className="truncate">Delivered</span> <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
           </div>
-          <div className="text-2xl font-serif text-ink mt-2 tabular-nums">{stats.delivered}</div>
+          <div className="text-xl sm:text-2xl font-serif text-ink mt-2 tabular-nums">{stats.delivered}</div>
         </div>
       </div>
 
       {/* Filters + Table */}
-      <div className="bg-paper border border-line rounded-xl shadow-sm overflow-hidden">
-        <div className="p-4 border-b border-line bg-bone flex flex-col sm:flex-row gap-3 sm:items-center justify-between">
-          <div className="relative flex-1 max-w-sm">
+      <div className="bg-paper border border-line rounded-xl shadow-sm overflow-hidden min-w-0">
+        <div className="p-3.5 sm:p-4 border-b border-line bg-bone flex flex-col sm:flex-row gap-3 sm:items-center justify-between">
+          <div className="relative w-full sm:flex-1 sm:max-w-sm min-w-0">
             <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
             <input
               type="text"
@@ -405,7 +405,7 @@ function DeliveryNotesContent() {
           <select
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value)}
-            className="bg-paper border border-line rounded-lg px-3 py-2 text-sm text-ink outline-none focus:border-ink"
+            className="w-full sm:w-auto bg-paper border border-line rounded-lg px-3 py-2 text-sm text-ink outline-none focus:border-ink"
           >
             <option value="">All Statuses</option>
             {Object.entries(STATUS_META).map(([k, v]) => (
@@ -415,7 +415,7 @@ function DeliveryNotesContent() {
         </div>
 
         {isLoading ? (
-          <div className="p-6"><SkeletonTable rows={5} columns={6} /></div>
+          <div className="p-4 sm:p-6 w-full min-w-0 overflow-hidden"><SkeletonTable rows={5} columns={6} /></div>
         ) : deliveryNotes.length === 0 ? (
           <div className="pb-12 text-center">
             <EmptyState
@@ -432,8 +432,99 @@ function DeliveryNotesContent() {
             </button>
           </div>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse">
+          <>
+            {/* Mobile cards */}
+            <div className="md:hidden divide-y divide-line">
+              {deliveryNotes.map((dn) => {
+                const st = STATUS_META[dn.status] ?? STATUS_META.draft;
+                const addr = dn.delivery_address || dn.customer_details?.custom_data?.address;
+                const itemCount = dn.items?.length || 0;
+                return (
+                  <div key={dn.id} className="p-4 space-y-3">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="font-mono text-sm font-semibold text-ink truncate">
+                          {dn.delivery_note_number}
+                        </div>
+                        <div className="text-xs text-muted mt-0.5 truncate">
+                          {dn.reference_number ? `Ref: ${dn.reference_number}` : "No reference"}
+                        </div>
+                      </div>
+                      <select
+                        value={dn.status}
+                        onChange={(e) =>
+                          updateMut.mutate(
+                            { id: dn.id, payload: { status: e.target.value } },
+                            { onSuccess: () => toast.success("Status updated") }
+                          )
+                        }
+                        className={`text-xs font-medium px-2.5 py-1 rounded-full border outline-none cursor-pointer shrink-0 ${st.badge}`}
+                      >
+                        {Object.entries(STATUS_META).map(([k, v]) => (
+                          <option key={k} value={k} className="bg-paper text-ink">{v.label}</option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div className="min-w-0">
+                      <div className="font-medium text-sm text-ink truncate">
+                        {dn.customer_name || dn.customer_details?.name || "—"}
+                      </div>
+                      <div className="text-xs text-muted line-clamp-2 mt-0.5">
+                        {addr || "No delivery address"}
+                      </div>
+                    </div>
+
+                    <div className="flex items-center justify-between gap-2 text-xs text-muted">
+                      <span className="tabular-nums">{dn.delivery_date}</span>
+                      <span>{itemCount} item{itemCount !== 1 ? "s" : ""}</span>
+                    </div>
+
+                    <div className="flex items-center justify-end gap-1.5 pt-2 border-t border-line/60 flex-wrap">
+                      <button
+                        onClick={() => window.open(`/public/delivery-note/${dn.public_token}?print=true`, "_blank")}
+                        className="p-2 text-ink hover:bg-bone-2 rounded-md border border-line transition-colors"
+                        title="Print / Download PDF"
+                      >
+                        <Download className="w-4 h-4" />
+                      </button>
+                      <button
+                        onClick={() => window.open(`/public/delivery-note/${dn.public_token}`, "_blank")}
+                        className="p-2 text-ink hover:bg-bone-2 rounded-md border border-line transition-colors"
+                        title="Open Public / Sign Link"
+                      >
+                        <ExternalLink className="w-4 h-4" />
+                      </button>
+                      <button
+                        onClick={() => copyPublicLink(dn.public_token)}
+                        className="p-2 text-ink hover:bg-bone-2 rounded-md border border-line transition-colors"
+                        title="Copy Share Link"
+                      >
+                        {copiedToken === dn.public_token ? <Check className="w-4 h-4 text-emerald-600" /> : <Copy className="w-4 h-4" />}
+                      </button>
+                      <button
+                        onClick={() => handleOpenEdit(dn)}
+                        className="p-2 text-ink hover:bg-bone-2 rounded-md border border-line transition-colors"
+                        title="Edit Delivery Note"
+                      >
+                        <Edit2 className="w-4 h-4" />
+                      </button>
+                      <button
+                        onClick={() => setDeleteId(dn.id)}
+                        className="p-2 text-red-600 hover:bg-red-50 rounded-md border border-line transition-colors"
+                        title="Delete"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* Desktop table */}
+            <div className="hidden md:block overflow-x-auto">
+              <table className="w-full text-left border-collapse">
               <thead>
                 <tr className="border-b border-line bg-bone/60 text-[11px] uppercase tracking-wider text-muted">
                   <th className="py-3.5 px-5 font-semibold">DN # & Reference</th>
@@ -527,29 +618,30 @@ function DeliveryNotesContent() {
                 })}
               </tbody>
             </table>
-          </div>
+            </div>
+          </>
         )}
       </div>
 
       {/* Create / Edit Modal */}
       {modalOpen && (
-        <div className="fixed inset-0 z-[70] flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm">
-          <div className="bg-paper border border-line rounded-xl shadow-2xl w-full max-w-3xl max-h-[90vh] flex flex-col overflow-hidden">
-            <div className="px-6 py-4 border-b border-line bg-bone flex items-center justify-between shrink-0">
-              <div>
-                <h2 className="font-serif text-xl text-ink">
+        <div className="fixed inset-0 z-[70] flex items-center justify-center p-2.5 sm:p-4 bg-black/50 backdrop-blur-sm">
+          <div className="bg-paper border border-line rounded-xl shadow-2xl w-full max-w-3xl max-h-[94dvh] sm:max-h-[90vh] flex flex-col overflow-hidden min-w-0">
+            <div className="px-4 sm:px-6 py-3.5 sm:py-4 border-b border-line bg-bone flex items-start sm:items-center justify-between gap-3 shrink-0">
+              <div className="min-w-0">
+                <h2 className="font-serif text-lg sm:text-xl text-ink truncate">
                   {editingNote ? `Edit ${editingNote.delivery_note_number}` : "New Delivery Note"}
                 </h2>
                 <p className="text-xs text-muted mt-0.5">
                   Auto-fill from an existing Invoice, Quote, or Order — or fill details manually.
                 </p>
               </div>
-              <button onClick={() => setModalOpen(false)} className="p-1.5 rounded-lg text-muted hover:text-ink hover:bg-bone-2">
+              <button onClick={() => setModalOpen(false)} className="p-1.5 rounded-lg text-muted hover:text-ink hover:bg-bone-2 shrink-0">
                 <X className="w-5 h-5" />
               </button>
             </div>
 
-            <form onSubmit={handleSubmit} className="flex-1 overflow-y-auto p-6 space-y-5">
+            <form onSubmit={handleSubmit} className="flex-1 min-h-0 overflow-y-auto p-4 sm:p-6 space-y-5">
               {/* Generate from existing doc */}
               {!editingNote && (
                 <div className="rounded-lg border border-line bg-bone/50 p-4 space-y-3">
@@ -759,8 +851,8 @@ function DeliveryNotesContent() {
                 </div>
                 <div className="space-y-2">
                   {items.map((it, idx) => (
-                    <div key={idx} className="grid grid-cols-1 sm:grid-cols-12 gap-2 p-3 rounded-lg border border-line bg-bone/30 items-start">
-                      <div className="sm:col-span-4 space-y-1">
+                    <div key={idx} className="grid grid-cols-2 sm:grid-cols-12 gap-2 p-3 rounded-lg border border-line bg-bone/30 items-start">
+                      <div className="col-span-2 sm:col-span-4 space-y-1">
                         <input
                           type="text"
                           value={it.name}
@@ -818,7 +910,7 @@ function DeliveryNotesContent() {
                           {units.map((u: any) => <option key={u.id || u.name} value={u.name} />)}
                         </datalist>
                       </div>
-                      <div className="sm:col-span-3">
+                      <div className="col-span-2 sm:col-span-3">
                         <input
                           type="text"
                           value={it.remarks || ""}
@@ -831,7 +923,7 @@ function DeliveryNotesContent() {
                           className="input text-sm"
                         />
                       </div>
-                      <div className="sm:col-span-1 flex justify-end pt-2">
+                      <div className="col-span-2 sm:col-span-1 flex justify-end pt-1 sm:pt-2">
                         <button
                           type="button"
                           disabled={items.length <= 1}
@@ -869,14 +961,14 @@ function DeliveryNotesContent() {
                 </div>
               </div>
 
-              <div className="flex justify-end gap-3 pt-2 border-t border-line">
-                <button type="button" onClick={() => setModalOpen(false)} className="btn btn-secondary">
+              <div className="flex flex-col-reverse sm:flex-row justify-end gap-2.5 sm:gap-3 pt-2 border-t border-line">
+                <button type="button" onClick={() => setModalOpen(false)} className="btn btn-secondary w-full sm:w-auto justify-center">
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={createMut.isPending || updateMut.isPending || numberTaken}
-                  className="btn btn-primary inline-flex items-center gap-2"
+                  className="btn btn-primary w-full sm:w-auto justify-center inline-flex items-center gap-2"
                 >
                   {(createMut.isPending || updateMut.isPending) && <Loader2 className="w-4 h-4 animate-spin" />}
                   {editingNote ? "Update Delivery Note" : "Save Delivery Note"}
@@ -915,7 +1007,7 @@ function DeliveryNotesContent() {
 
 export default function DeliveryNotesPage() {
   return (
-    <Suspense fallback={<div className="p-8 max-w-7xl mx-auto"><SkeletonTable rows={6} columns={5} /></div>}>
+    <Suspense fallback={<div className="p-4 sm:p-8 w-full min-w-0 max-w-7xl mx-auto overflow-hidden"><SkeletonTable rows={6} columns={5} /></div>}>
       <DeliveryNotesContent />
     </Suspense>
   );
