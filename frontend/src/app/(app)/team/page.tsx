@@ -25,12 +25,12 @@ const getAvatarTint = (name: string) => {
 
 const getRoleBadge = (roleName: string) => {
   const r = roleName.toLowerCase();
-  if (r === "owner") return <span className="border border-line bg-paper px-3 py-1 rounded-full text-xs font-medium text-ink shadow-sm">Owner</span>;
-  if (r === "it") return <span className="bg-blue-100 text-blue-700 px-2.5 py-0.5 rounded-full text-xs font-medium uppercase tracking-wider">{roleName}</span>;
-  if (r === "employee") return <span className="bg-emerald-100 text-emerald-700 px-2.5 py-0.5 rounded-full text-xs font-medium capitalize">{roleName}</span>;
-  if (r === "secondary admin" || r.includes("admin")) return <span className="bg-purple-100 text-purple-700 px-2.5 py-0.5 rounded-full text-xs font-medium capitalize">{roleName}</span>;
-  if (r === "accounts") return <span className="bg-amber-100 text-amber-700 px-2.5 py-0.5 rounded-full text-xs font-medium capitalize">{roleName}</span>;
-  return <span className="text-sm text-muted font-medium capitalize">{roleName}</span>;
+  if (r === "owner") return <span className="border border-line bg-paper px-3 py-1 rounded-full text-xs font-medium text-ink shadow-sm whitespace-nowrap inline-flex items-center">Owner</span>;
+  if (r === "it") return <span className="bg-blue-100 text-blue-700 px-2.5 py-0.5 rounded-full text-xs font-medium uppercase tracking-wider whitespace-nowrap inline-flex items-center">{roleName}</span>;
+  if (r === "employee") return <span className="bg-emerald-100 text-emerald-700 px-2.5 py-0.5 rounded-full text-xs font-medium capitalize whitespace-nowrap inline-flex items-center">{roleName}</span>;
+  if (r === "secondary admin" || r.includes("admin")) return <span className="bg-purple-100 text-purple-700 px-2.5 py-0.5 rounded-full text-xs font-medium capitalize whitespace-nowrap inline-flex items-center">{roleName}</span>;
+  if (r === "accounts") return <span className="bg-amber-100 text-amber-700 px-2.5 py-0.5 rounded-full text-xs font-medium capitalize whitespace-nowrap inline-flex items-center">{roleName}</span>;
+  return <span className="text-sm text-muted font-medium capitalize whitespace-nowrap">{roleName}</span>;
 };
 
 export default function TeamPage() {
@@ -171,14 +171,14 @@ export default function TeamPage() {
   const isManagerOrAbove = isOwnerOrAdmin || currentUser?.role === "manager" || currentUser?.has_management_access;
 
   return (
-    <div className="max-w-[1000px] mx-auto w-full pb-12 animate-in fade-in slide-in-from-bottom-4 duration-500 fill-mode-both">
-      <div className="flex items-center justify-between mb-8">
+    <div className="max-w-[1000px] mx-auto w-full pb-24 sm:pb-12 animate-in fade-in slide-in-from-bottom-4 duration-500 fill-mode-both">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6 sm:mb-8">
         <div>
           <div className="flex items-center gap-2 text-muted mb-1.5">
             <Users2 className="w-4 h-4" />
             <span className="text-[11px] font-mono tracking-wider uppercase">Workspace</span>
           </div>
-          <h1 className="text-3xl font-serif text-ink tracking-tight">Team Management</h1>
+          <h1 className="text-2xl sm:text-3xl font-serif text-ink tracking-tight">Team Management</h1>
           <p className="text-[13px] text-muted mt-1">
             Manage who has access to your company's workspace.
           </p>
@@ -186,7 +186,7 @@ export default function TeamPage() {
         {isManagerOrAbove && (
           <button
             onClick={() => setIsInviteOpen(true)}
-            className="flex items-center gap-2 bg-ink text-paper px-4 py-2 rounded-md text-sm font-medium hover:bg-ink/90 transition-colors"
+            className="flex items-center justify-center gap-2 bg-ink text-paper px-4 py-2.5 sm:py-2 rounded-md text-sm font-medium hover:bg-ink/90 transition-colors w-full sm:w-auto shrink-0"
           >
             <Plus className="w-4 h-4" />
             Invite member
@@ -213,23 +213,23 @@ export default function TeamPage() {
                   const nameChar = (user.first_name?.[0] || user.username?.[0] || "?").toUpperCase();
                   
                   return (
-                  <div key={user.id} className={`flex items-center justify-between px-5 py-4 ${isOwner ? "bg-[#FAF9F7]" : ""}`}>
-                    <div className="flex items-center gap-4">
-                      <div className={`w-10 h-10 rounded-full flex items-center justify-center font-medium ${getAvatarTint(nameChar)}`}>
+                  <div key={user.id} className={`flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4 px-4 sm:px-5 py-4 ${isOwner ? "bg-[#FAF9F7]" : ""}`}>
+                    <div className="flex items-start sm:items-center gap-3.5 sm:gap-4 min-w-0 flex-1">
+                      <div className={`w-10 h-10 shrink-0 rounded-full flex items-center justify-center font-medium ${getAvatarTint(nameChar)}`}>
                         {nameChar}
                       </div>
-                      <div>
-                        <div className="text-sm font-medium text-ink flex items-center gap-2">
-                          {user.first_name} {user.last_name}
+                      <div className="min-w-0 flex-1">
+                        <div className="text-sm font-medium text-ink flex flex-wrap items-center gap-2">
+                          <span className="break-words">{user.first_name} {user.last_name}</span>
                           {isCurrentUser && (
-                            <span className="text-[10px] bg-orange-100 text-orange-600 px-1.5 py-0.5 rounded font-bold uppercase tracking-wider">
+                            <span className="text-[10px] bg-orange-100 text-orange-600 px-1.5 py-0.5 rounded font-bold uppercase tracking-wider shrink-0">
                               You
                             </span>
                           )}
                         </div>
-                        <div className="text-[13px] text-muted">{user.email || user.username}</div>
+                        <div className="text-[13px] text-muted truncate">{user.email || user.username}</div>
                         {(user.designation || user.department) && (
-                          <div className="flex items-center gap-2 mt-0.5 text-[12px] text-muted/80 font-serif italic">
+                          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 mt-0.5 text-[12px] text-muted/80 font-serif italic">
                             {user.designation && <span>{user.designation}</span>}
                             {user.designation && user.department && <span>•</span>}
                             {user.department && <span>{user.department}</span>}
@@ -237,11 +237,11 @@ export default function TeamPage() {
                         )}
                       </div>
                     </div>
-                    <div className="flex items-center gap-6">
+                    <div className="flex flex-wrap items-center justify-between sm:justify-end gap-3 sm:gap-5 pl-[54px] sm:pl-0 pt-2 sm:pt-0 border-t border-line/40 sm:border-t-0 shrink-0">
                       {isOwnerOrAdmin && user.role !== "admin" && user.role !== "owner" && user.role !== "manager" && user.role !== "customer" && user.role !== "client" && (
-                        <label className="flex items-center gap-2 cursor-pointer">
+                        <label className="flex items-center gap-2 cursor-pointer whitespace-nowrap shrink-0">
                           <span className="text-[12px] text-muted">Admin access</span>
-                          <div className="relative inline-flex items-center h-4 rounded-full w-7">
+                          <div className="relative inline-flex items-center h-4 rounded-full w-7 shrink-0">
                             <input
                               type="checkbox"
                               className="sr-only peer"
@@ -254,14 +254,14 @@ export default function TeamPage() {
                         </label>
                       )}
                       
-                      <div className="flex items-center gap-3">
+                      <div className="flex items-center gap-2 sm:gap-3 ml-auto sm:ml-0">
                         {isManagerOrAbove && user.role !== "admin" && user.role !== "owner" && user.role !== "client" ? (
                           <div className="relative group flex items-center">
                             <select
                               value={user.role}
                               disabled={updateMutation.isPending}
                               onChange={(e) => updateMutation.mutate({ id: user.id, role: e.target.value })}
-                              className="bg-transparent border-none text-sm text-muted focus:ring-0 capitalize appearance-none cursor-pointer hover:text-ink transition-colors pl-0 pr-4"
+                              className="bg-transparent border-none text-sm text-muted focus:ring-0 capitalize appearance-none cursor-pointer hover:text-ink transition-colors pl-0 pr-3"
                             >
                               {company?.roles?.map((r: any) => {
                                 if (r.id === "client" || r.name.toLowerCase() === "client") return null;
@@ -364,18 +364,22 @@ export default function TeamPage() {
               <div className="bg-paper border border-line rounded-[14px] overflow-hidden shadow-sm opacity-90">
                 <div className="divide-y divide-line">
                   {data.invites.map((invite) => (
-                    <div key={invite.id} className="flex items-center justify-between px-5 py-4">
-                      <div className="flex items-center gap-4">
-                        <div className="w-10 h-10 rounded-full border-2 border-line border-dashed flex items-center justify-center text-muted/60">
+                    <div key={invite.id} className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4 px-4 sm:px-5 py-4">
+                      <div className="flex items-start sm:items-center gap-3.5 sm:gap-4 min-w-0 flex-1">
+                        <div className="w-10 h-10 shrink-0 rounded-full border-2 border-line border-dashed flex items-center justify-center text-muted/60">
                           <Mail className="w-4 h-4" />
                         </div>
-                        <div>
-                          <div className="text-sm font-medium text-ink">
-                            {invite.first_name || invite.last_name ? `${invite.first_name || ""} ${invite.last_name || ""}`.trim() : invite.email}
-                            {(invite.first_name || invite.last_name) && <span className="text-[13px] text-muted font-normal ml-2">({invite.email})</span>}
+                        <div className="min-w-0 flex-1">
+                          <div className="text-sm font-medium text-ink flex flex-wrap items-baseline gap-x-2">
+                            <span className="break-all">
+                              {invite.first_name || invite.last_name ? `${invite.first_name || ""} ${invite.last_name || ""}`.trim() : invite.email}
+                            </span>
+                            {(invite.first_name || invite.last_name) && (
+                              <span className="text-[13px] text-muted font-normal break-all">({invite.email})</span>
+                            )}
                           </div>
                           {(invite.designation || invite.department) && (
-                            <div className="flex items-center gap-2 mt-0.5 text-[12px] text-muted/80 font-serif italic">
+                            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 mt-0.5 text-[12px] text-muted/80 font-serif italic">
                               {invite.designation && <span>{invite.designation}</span>}
                               {invite.designation && invite.department && <span>•</span>}
                               {invite.department && <span>{invite.department}</span>}
@@ -383,8 +387,8 @@ export default function TeamPage() {
                           )}
                         </div>
                       </div>
-                      <div className="flex items-center gap-6">
-                        <div className="text-[12px] flex items-center gap-3">
+                      <div className="flex flex-wrap items-center justify-between sm:justify-end gap-3 sm:gap-5 pl-[54px] sm:pl-0 pt-2 sm:pt-0 border-t border-line/40 sm:border-t-0 shrink-0">
+                        <div className="text-[12px] flex items-center gap-2.5 whitespace-nowrap">
                           {invite.is_expired ? (
                             <>
                               <span className="bg-rose-100 text-rose-700 text-xs px-2 py-0.5 rounded-full font-medium">Expired</span>
@@ -405,7 +409,7 @@ export default function TeamPage() {
                           )}
                         </div>
                         
-                        <div className="flex items-center gap-3">
+                        <div className="flex items-center gap-2 sm:gap-3 ml-auto sm:ml-0">
                           {getRoleBadge(company?.roles?.find((r: any) => r.id === invite.role)?.name || invite.role)}
                           {isOwnerOrAdmin && (
                             <button
@@ -470,7 +474,7 @@ export default function TeamPage() {
               className="p-5 flex-1 overflow-y-auto custom-scrollbar min-h-0"
             >
               <div className="space-y-4">
-                <div className="grid grid-cols-2 gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
                     <label className="block text-[13px] font-medium text-ink mb-1.5">
                       First Name
@@ -517,7 +521,7 @@ export default function TeamPage() {
                   />
                 </div>
 
-                <div className="grid grid-cols-2 gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
                     <label className="block text-[13px] font-medium text-ink mb-1.5">
                       Designation / Title
@@ -682,7 +686,7 @@ export default function TeamPage() {
                   />
                 </div>
 
-                <div className="grid grid-cols-2 gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
                     <label className="block text-[13px] font-medium text-ink mb-1.5">
                       First Name
@@ -707,7 +711,7 @@ export default function TeamPage() {
                   </div>
                 </div>
 
-                <div className="grid grid-cols-2 gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
                     <label className="block text-[13px] font-medium text-ink mb-1.5">
                       Designation / Title
@@ -732,7 +736,7 @@ export default function TeamPage() {
                   </div>
                 </div>
 
-                <div className="grid grid-cols-2 gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
                     <label className="block text-[13px] font-medium text-ink mb-1.5">
                       Employee ID
@@ -794,7 +798,7 @@ export default function TeamPage() {
 
       {/* New Password Modal */}
       {resetPasswordResult && (
-        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center animate-in fade-in duration-200">
+        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4 animate-in fade-in duration-200">
           <div className="bg-paper border border-line rounded-[16px] shadow-2xl w-full max-w-sm overflow-hidden animate-in zoom-in-95 duration-200">
             <div className="px-5 py-4 border-b border-line flex items-center justify-between bg-paper">
               <h3 className="text-[14px] font-bold text-ink">Password Reset Successful</h3>
@@ -839,7 +843,7 @@ export default function TeamPage() {
 
       {/* Premium Confirmation Dialog */}
       {confirmDialog.isOpen && (
-        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center animate-in fade-in duration-200">
+        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4 animate-in fade-in duration-200">
           <div className="bg-paper border border-line rounded-[20px] shadow-2xl w-full max-w-[400px] overflow-hidden animate-in zoom-in-95 duration-200">
             <div className="p-6">
               <div className="flex gap-4">
