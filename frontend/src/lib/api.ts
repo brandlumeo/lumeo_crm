@@ -204,11 +204,15 @@ export function storeTokens(tokens: TokenPair, rememberMe = true): void {
   clearBaseCurrency();
 
   if (rememberMe) {
+    sessionStorage.removeItem(ACCESS_TOKEN_KEY);
+    sessionStorage.removeItem("lumeo_refresh_token");
     localStorage.setItem(ACCESS_TOKEN_KEY, tokens.access);
     if (tokens.refresh) {
       localStorage.setItem("lumeo_refresh_token", tokens.refresh);
     }
   } else {
+    localStorage.removeItem(ACCESS_TOKEN_KEY);
+    localStorage.removeItem("lumeo_refresh_token");
     sessionStorage.setItem(ACCESS_TOKEN_KEY, tokens.access);
     if (tokens.refresh) {
       sessionStorage.setItem("lumeo_refresh_token", tokens.refresh);

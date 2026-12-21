@@ -237,3 +237,24 @@ class MultiWorkspaceTests(APITestCase):
         self.assertEqual(put_res.status_code, status.HTTP_200_OK)
         names = [w["name"] for w in put_res.data["workspaces"]]
         self.assertEqual(names, ["Brandlumeo", "Eyetrack", "Unlinked Co"])
+
+    def test_switch_workspace_works_during_admin_impersonation(self):
+        self.client.force_authenticate(user=self.superuser)
+        imp_res = self.client.post(f"/api/v1/saas/users/{self.owner.id}/impersonate/")
+        self.assertEqual(imp_res.status_code, status.HTTP_200_OK)
+
+        self.client.force_authenticate(user=None)
+        self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {imp_res.data['access']}")
+        switch_res = self.client.post(
+            reverse("accounts:switch_workspace"),
+            {"company_id": str(self.eyetrack.id)},
+            format="json",
+        )
+        self.assertEqual(switch_res.status_code, status.HTTP_200_OK)
+        self.assertEqual(switch_res.data["user"]["company"]["id"], str(self.eyetrack.id))
+        self.assertNotIn("lumeo_refresh", switch_res.cookies)
+
+        self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {switch_res.data['access']}")
+        me_res = self.client.get(reverse("accounts:me"))
+        self.assertEqual(me_res.status_code, status.HTTP_200_OK)
+        self.assertEqual(me_res.data["company"]["id"], str(self.eyetrack.id))

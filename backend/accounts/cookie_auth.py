@@ -10,7 +10,7 @@ COOKIE_ACCESS_TOKEN_NAME = "lumeo_access"
 
 def apply_active_workspace(request, user, validated_token):
     """Activate the JWT-scoped or header-scoped workspace for this request."""
-    if user is None or (validated_token and validated_token.get("imp")):
+    if user is None:
         return
     requested_company_id = (
         request.META.get("HTTP_X_WORKSPACE_ID")

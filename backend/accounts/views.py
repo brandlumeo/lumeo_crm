@@ -580,11 +580,7 @@ class SwitchWorkspaceView(APIView):
     permission_classes = [IsAuthenticated]
 
     def post(self, request):
-        if request.auth and request.auth.get("imp"):
-            return Response(
-                {"detail": "Workspace switching is disabled during admin impersonation."},
-                status=status.HTTP_403_FORBIDDEN,
-            )
+        imp_admin_id = request.auth.get("imp") if request.auth else None
         company_id = request.data.get("company_id")
         if not company_id:
             return Response(
@@ -604,12 +600,16 @@ class SwitchWorkspaceView(APIView):
             record_login=False,
             active_company_id=str(company.id),
         )
+        if imp_admin_id:
+            refresh["imp"] = imp_admin_id
+            refresh.set_exp(lifetime=timedelta(hours=2))
         response = Response({
             "access": str(refresh.access_token),
             "refresh": str(refresh),
             "user": UserSerializer(request.user).data,
         })
-        _set_auth_cookies(response, refresh)
+        if not imp_admin_id:
+            _set_auth_cookies(response, refresh)
         return response
 
 class PasswordUpdateView(APIView):

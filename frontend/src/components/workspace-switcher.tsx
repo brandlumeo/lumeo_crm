@@ -49,7 +49,17 @@ export function WorkspaceSwitcher({
     }
     setSwitchingId(ws.id);
     try {
-      await switchWorkspace(ws.id);
+      const updatedUser = await switchWorkspace(ws.id);
+      const rawImp = localStorage.getItem("lumeo_impersonation");
+      if (rawImp && updatedUser?.company) {
+        try {
+          const parsed = JSON.parse(rawImp);
+          parsed.company = { id: updatedUser.company.id, name: updatedUser.company.name };
+          localStorage.setItem("lumeo_impersonation", JSON.stringify(parsed));
+        } catch {
+          // ignore malformed banner metadata
+        }
+      }
       queryClient.clear();
       setOpen(false);
       toast.success(`Switched to ${ws.name}`);
@@ -84,7 +94,7 @@ export function WorkspaceSwitcher({
         <Popover.Content
           align="start"
           sideOffset={8}
-          className="z-50 w-64 rounded-xl border border-line bg-paper p-1.5 shadow-xl animate-rise text-ink"
+          className="z-[120] w-64 rounded-xl border border-line bg-paper p-1.5 shadow-xl animate-rise text-ink"
         >
           <div className="px-2 py-2 text-[10px] uppercase tracking-[0.12em] text-muted font-medium flex items-center justify-between">
             <span>Your Workspaces</span>
