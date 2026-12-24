@@ -3,7 +3,78 @@
 import { useState } from "react";
 import { useAttendanceMatrix, useCurrentUser } from "@/lib/queries";
 import { downloadAttendanceMatrixCSV } from "@/lib/api";
-import { Users, Download, ChevronLeft, ChevronRight, Check, X, Clock, PlaneTakeoff, Star, CalendarOff, Hourglass } from "lucide-react";
+import {
+  Users,
+  Download,
+  ChevronLeft,
+  ChevronRight,
+  Check,
+  X,
+  Clock,
+  PlaneTakeoff,
+  Star,
+  CalendarOff,
+  Hourglass,
+  Building2,
+  Home,
+  MapPin,
+  Navigation,
+  Globe,
+  ExternalLink,
+} from "lucide-react";
+
+type LocationKey = "office" | "wfh" | "onsite" | "field";
+
+interface DayDetail {
+  id: string;
+  date: string;
+  work_location: LocationKey;
+  work_location_label: string;
+  clock_in: string;
+  clock_in_display: string;
+  clock_out: string | null;
+  clock_out_display: string | null;
+  is_active_shift: boolean;
+  shift_status: string;
+  ip_address: string | null;
+  latitude: number | null;
+  longitude: number | null;
+  notes: string;
+}
+
+const LOCATION_META: Record<
+  LocationKey,
+  { label: string; short: string; tagBg: string; pill: string; icon: any }
+> = {
+  office: {
+    label: "Office",
+    short: "O",
+    tagBg: "bg-slate-700 text-white",
+    pill: "bg-emerald-50 text-emerald-700 border-emerald-200",
+    icon: Building2,
+  },
+  wfh: {
+    label: "Work From Home",
+    short: "W",
+    tagBg: "bg-sky-600 text-white",
+    pill: "bg-sky-50 text-sky-700 border-sky-200",
+    icon: Home,
+  },
+  onsite: {
+    label: "On-Site",
+    short: "S",
+    tagBg: "bg-amber-600 text-white",
+    pill: "bg-amber-50 text-amber-700 border-amber-200",
+    icon: MapPin,
+  },
+  field: {
+    label: "Field / Travel",
+    short: "F",
+    tagBg: "bg-violet-600 text-white",
+    pill: "bg-violet-50 text-violet-700 border-violet-200",
+    icon: Navigation,
+  },
+};
 
 export default function TeamAttendancePage() {
   const { data: user } = useCurrentUser();
@@ -12,6 +83,12 @@ export default function TeamAttendancePage() {
     const now = new Date();
     return { month: now.getMonth() + 1, year: now.getFullYear() };
   });
+  const [locationFilter, setLocationFilter] = useState<"all" | LocationKey>("all");
+  const [selectedCell, setSelectedCell] = useState<{
+    memberName: string;
+    memberRole: string;
+    detail: DayDetail;
+  } | null>(null);
 
   const { data: matrixData, isLoading } = useAttendanceMatrix(currentDate.month, currentDate.year);
 
@@ -69,20 +146,41 @@ export default function TeamAttendancePage() {
     }
   };
 
+  const todayCounts = matrixData?.today_summary?.counts || {
+    office: 0,
+    wfh: 0,
+    onsite: 0,
+    field: 0,
+    not_clocked_in: 0,
+  };
+  const todayMembers: Array<{
+    id: number;
+    name: string;
+    work_location: LocationKey;
+    work_location_label: string;
+    clock_in_display: string;
+    is_active_shift: boolean;
+  }> = matrixData?.today_summary?.members || [];
+
+  const filteredTodayMembers =
+    locationFilter === "all"
+      ? todayMembers
+      : todayMembers.filter((m) => m.work_location === locationFilter);
+
   return (
-    <div className="p-7 w-full flex flex-col gap-6 animate-rise overflow-x-hidden">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div className="flex flex-col gap-1">
-          <h1 className="font-serif text-[32px] tracking-tight flex items-center gap-3">
-            <Users className="w-8 h-8 text-accent" />
-            Team Attendance Matrix
+    <div className="p-4 sm:p-7 pb-24 sm:pb-7 w-full min-w-0 flex flex-col gap-5 sm:gap-6 animate-rise overflow-x-hidden">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 min-w-0">
+        <div className="flex flex-col gap-1 min-w-0">
+          <h1 className="font-serif text-[26px] sm:text-[32px] tracking-tight flex items-center gap-3">
+            <Users className="w-7 h-7 sm:w-8 sm:h-8 text-accent shrink-0" />
+            <span className="truncate">Team Attendance Matrix</span>
           </h1>
-          <p className="text-[13.5px] text-muted">
-            Premium real-time matrix view of all staff members' attendance records.
+          <p className="text-[13px] sm:text-[13.5px] text-muted">
+            Real-time attendance and clock-in locations (Office, WFH, On-Site, Field) across your team.
           </p>
         </div>
         
-        <div className="flex flex-wrap items-center gap-4">
+        <div className="flex flex-wrap items-center gap-3 sm:gap-4 shrink-0">
           <div className="flex items-center bg-paper border border-line rounded-lg overflow-hidden p-1">
             <button onClick={handlePrevMonth} className="p-2 hover:bg-bone rounded transition-colors text-muted hover:text-ink">
               <ChevronLeft className="w-4 h-4" />
@@ -104,9 +202,76 @@ export default function TeamAttendancePage() {
           </button>
         </div>
       </div>
+
+      {/* Today's Clock-Ins by Location Strip */}
+      <div className="bg-paper border border-line rounded-xl p-4 shadow-sm space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-muted">
+            <MapPin className="w-3.5 h-3.5 text-accent" />
+            <span>Today&apos;s Clock-Ins by Location</span>
+            {matrixData?.today_summary?.date && (
+              <span className="font-mono font-normal text-muted">({matrixData.today_summary.date})</span>
+            )}
+          </div>
+          <div className="flex flex-wrap items-center gap-1.5 text-xs">
+            <button
+              type="button"
+              onClick={() => setLocationFilter("all")}
+              className={`px-2.5 py-1 rounded-full border font-medium transition-all cursor-pointer ${
+                locationFilter === "all"
+                  ? "bg-ink text-paper border-ink"
+                  : "bg-bone text-ink-2 border-line hover:text-ink"
+              }`}
+            >
+              All Locations
+            </button>
+            {(Object.keys(LOCATION_META) as LocationKey[]).map((locKey) => {
+              const meta = LOCATION_META[locKey];
+              const Icon = meta.icon;
+              const active = locationFilter === locKey;
+              return (
+                <button
+                  key={locKey}
+                  type="button"
+                  onClick={() => setLocationFilter(active ? "all" : locKey)}
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border font-medium transition-all cursor-pointer ${
+                    active ? "bg-ink text-paper border-ink" : `${meta.pill} hover:opacity-90`
+                  }`}
+                >
+                  <Icon className="w-3 h-3" />
+                  <span>{meta.label}</span>
+                  <span className="font-mono font-bold">({todayCounts[locKey] || 0})</span>
+                </button>
+              );
+            })}
+            <span className="px-2.5 py-1 rounded-full border border-line bg-bone text-muted font-medium">
+              Not Clocked In ({todayCounts.not_clocked_in || 0})
+            </span>
+          </div>
+        </div>
+
+        {filteredTodayMembers.length > 0 && (
+          <div className="flex flex-wrap gap-2 pt-2 border-t border-line/60">
+            {filteredTodayMembers.map((m) => {
+              const meta = LOCATION_META[m.work_location] || LOCATION_META.office;
+              const Icon = meta.icon;
+              return (
+                <span
+                  key={m.id}
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-xs ${meta.pill}`}
+                >
+                  <Icon className="w-3 h-3 shrink-0" />
+                  <span className="font-medium">{m.name}</span>
+                  <span className="opacity-70 font-mono text-[11px]">· {m.clock_in_display}</span>
+                </span>
+              );
+            })}
+          </div>
+        )}
+      </div>
       
       {/* Legend */}
-      <div className="bg-paper border border-line rounded-lg p-4 flex flex-wrap items-center gap-6 text-[12.5px] font-medium text-ink-2 shadow-sm">
+      <div className="bg-paper border border-line rounded-lg p-4 flex flex-wrap items-center gap-4 sm:gap-6 text-[12px] sm:text-[12.5px] font-medium text-ink-2 shadow-sm">
         <span className="text-muted uppercase tracking-wider text-[11px] font-bold">Legend:</span>
         <div className="flex items-center gap-2">{getStatusIcon('present')} Present</div>
         <div className="flex items-center gap-2">{getStatusIcon('half_day')} Half Day</div>
@@ -115,6 +280,13 @@ export default function TeamAttendancePage() {
         <div className="flex items-center gap-2">{getStatusIcon('leave')} On Leave</div>
         <div className="flex items-center gap-2">{getStatusIcon('holiday')} Holiday</div>
         <div className="flex items-center gap-2">{getStatusIcon('day_off')} Day Off</div>
+        <span className="h-4 w-px bg-line hidden sm:inline-block" />
+        <div className="flex flex-wrap items-center gap-3 text-[11.5px]">
+          <span className="inline-flex items-center gap-1.5"><span className="inline-flex items-center justify-center w-4 h-4 rounded-full bg-sky-600 text-white text-[9px] font-bold">W</span> WFH</span>
+          <span className="inline-flex items-center gap-1.5"><span className="inline-flex items-center justify-center w-4 h-4 rounded-full bg-amber-600 text-white text-[9px] font-bold">S</span> On-Site</span>
+          <span className="inline-flex items-center gap-1.5"><span className="inline-flex items-center justify-center w-4 h-4 rounded-full bg-violet-600 text-white text-[9px] font-bold">F</span> Field</span>
+          <span className="text-muted italic">· Click any present/late dot for full details</span>
+        </div>
       </div>
 
       <div className="card p-0 border border-line bg-paper overflow-hidden shadow-sm flex flex-col">
@@ -149,7 +321,10 @@ export default function TeamAttendancePage() {
                   <th className="py-4 px-4 text-center">Absent</th>
                   <th className="py-4 px-4 text-center">Half</th>
                   <th className="py-4 px-4 text-center">Late</th>
-                  <th className="py-4 px-4 text-center pr-6">Leave</th>
+                  <th className="py-4 px-4 text-center">Leave</th>
+                  <th className="py-4 px-3 text-center border-l border-line">Office</th>
+                  <th className="py-4 px-3 text-center">WFH</th>
+                  <th className="py-4 px-3 text-center pr-6">Site/Field</th>
                 </tr>
               </thead>
               <tbody>
@@ -167,10 +342,45 @@ export default function TeamAttendancePage() {
                     {Array.from({ length: matrixData.days_in_month }).map((_, i) => {
                       const dayString = (i + 1).toString();
                       const status = row.days[dayString] || "absent";
+                      const detail: DayDetail | undefined = row.day_details?.[dayString];
+                      const locMeta = detail ? LOCATION_META[detail.work_location] || LOCATION_META.office : null;
+                      const dimmed =
+                        locationFilter !== "all" &&
+                        (!detail || detail.work_location !== locationFilter);
+                      const tooltip = detail
+                        ? `${status.replace("_", " ")} · ${detail.work_location_label} · ${detail.clock_in_display}${
+                            detail.clock_out_display ? ` – ${detail.clock_out_display}` : ""
+                          }`
+                        : undefined;
+
                       return (
                         <td key={i} className="py-2 px-2 text-center">
-                          <div className="flex justify-center">
-                            {getStatusIcon(status)}
+                          <div className={`flex justify-center transition-opacity ${dimmed ? "opacity-25" : ""}`}>
+                            {detail ? (
+                              <button
+                                type="button"
+                                title={tooltip}
+                                onClick={() =>
+                                  setSelectedCell({
+                                    memberName: row.name,
+                                    memberRole: row.designation || row.role,
+                                    detail,
+                                  })
+                                }
+                                className="relative inline-flex cursor-pointer hover:scale-110 transition-transform"
+                              >
+                                {getStatusIcon(status)}
+                                {locMeta && detail.work_location !== "office" && (
+                                  <span
+                                    className={`absolute -bottom-1 -right-1 w-4 h-4 rounded-full text-[9px] font-bold flex items-center justify-center ring-2 ring-paper ${locMeta.tagBg}`}
+                                  >
+                                    {locMeta.short}
+                                  </span>
+                                )}
+                              </button>
+                            ) : (
+                              getStatusIcon(status)
+                            )}
                           </div>
                         </td>
                       );
@@ -200,7 +410,12 @@ export default function TeamAttendancePage() {
                     <td className={`py-3 px-4 text-center text-[13px] ${(row.counts?.absent || 0) > 0 ? "font-bold text-slate-500" : "font-normal text-slate-400"}`}>{row.counts?.absent || 0}</td>
                     <td className={`py-3 px-4 text-center text-[13px] ${(row.counts?.half_day || 0) > 0 ? "font-bold text-orange-500" : "font-normal text-slate-400"}`}>{row.counts?.half_day || 0}</td>
                     <td className={`py-3 px-4 text-center text-[13px] ${lateCount > 0 ? "font-bold text-amber-500" : "font-normal text-slate-400"}`}>{lateCount}</td>
-                    <td className={`py-3 px-4 text-center text-[13px] pr-6 ${(row.counts?.leave || 0) > 0 ? "font-bold text-[#378ADD]" : "font-normal text-slate-400"}`}>{row.counts?.leave || 0}</td>
+                    <td className={`py-3 px-4 text-center text-[13px] ${(row.counts?.leave || 0) > 0 ? "font-bold text-[#378ADD]" : "font-normal text-slate-400"}`}>{row.counts?.leave || 0}</td>
+                    <td className="py-3 px-3 text-center border-l border-line text-[13px] font-medium text-emerald-700">{row.location_counts?.office || 0}</td>
+                    <td className={`py-3 px-3 text-center text-[13px] ${(row.location_counts?.wfh || 0) > 0 ? "font-bold text-sky-600" : "text-slate-400"}`}>{row.location_counts?.wfh || 0}</td>
+                    <td className={`py-3 px-3 text-center pr-6 text-[13px] ${((row.location_counts?.onsite || 0) + (row.location_counts?.field || 0)) > 0 ? "font-bold text-amber-600" : "text-slate-400"}`}>
+                      {(row.location_counts?.onsite || 0) + (row.location_counts?.field || 0)}
+                    </td>
                   </tr>
                 )})}
               </tbody>
@@ -208,6 +423,107 @@ export default function TeamAttendancePage() {
           )}
         </div>
       </div>
+
+      {/* Shift & Location Detail Modal */}
+      {selectedCell && (
+        <div
+          className="fixed inset-0 z-[75] flex items-center justify-center p-3 sm:p-4 bg-black/50 backdrop-blur-sm"
+          onClick={() => setSelectedCell(null)}
+        >
+          <div
+            className="bg-paper border border-line rounded-xl shadow-2xl w-full max-w-md overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="px-5 py-4 border-b border-line bg-bone flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <h3 className="font-serif text-lg text-ink truncate">{selectedCell.memberName}</h3>
+                <p className="text-xs text-muted capitalize mt-0.5">
+                  {selectedCell.memberRole} · {selectedCell.detail.date}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSelectedCell(null)}
+                className="p-1.5 rounded-lg text-muted hover:text-ink hover:bg-bone-2"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-5 space-y-4 text-sm">
+              {(() => {
+                const d = selectedCell.detail;
+                const meta = LOCATION_META[d.work_location] || LOCATION_META.office;
+                const Icon = meta.icon;
+                const hasCoords = d.latitude !== null && d.longitude !== null;
+                return (
+                  <>
+                    <div className="flex items-center justify-between gap-3 rounded-lg border border-line bg-bone/50 p-3.5">
+                      <div>
+                        <div className="text-[11px] uppercase tracking-wider text-muted font-medium">
+                          Chosen Clock-In Location
+                        </div>
+                        <div className="mt-1 inline-flex items-center gap-1.5 font-semibold text-ink">
+                          <Icon className="w-4 h-4 text-accent" />
+                          <span>{d.work_location_label}</span>
+                        </div>
+                      </div>
+                      <span className={`text-xs font-semibold px-2.5 py-1 rounded-full border capitalize ${meta.pill}`}>
+                        {d.shift_status.replace("_", " ")}
+                      </span>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-3">
+                      <div className="rounded-lg border border-line p-3">
+                        <div className="text-[11px] uppercase tracking-wider text-muted">Clock In</div>
+                        <div className="font-mono font-semibold text-ink mt-1">{d.clock_in_display}</div>
+                      </div>
+                      <div className="rounded-lg border border-line p-3">
+                        <div className="text-[11px] uppercase tracking-wider text-muted">Clock Out</div>
+                        <div className="font-mono font-semibold text-ink mt-1">
+                          {d.clock_out_display || (d.is_active_shift ? "Active Shift" : "—")}
+                        </div>
+                      </div>
+                    </div>
+
+                    {d.ip_address && (
+                      <div className="flex items-center justify-between text-xs rounded-lg border border-line px-3 py-2.5">
+                        <span className="inline-flex items-center gap-1.5 text-muted">
+                          <Globe className="w-3.5 h-3.5" /> IP Address
+                        </span>
+                        <span className="font-mono text-ink">{d.ip_address}</span>
+                      </div>
+                    )}
+
+                    {hasCoords && (
+                      <div className="flex items-center justify-between text-xs rounded-lg border border-line px-3 py-2.5">
+                        <span className="inline-flex items-center gap-1.5 text-muted">
+                          <MapPin className="w-3.5 h-3.5" /> GPS ({d.latitude?.toFixed(4)}, {d.longitude?.toFixed(4)})
+                        </span>
+                        <a
+                          href={`https://www.google.com/maps?q=${d.latitude},${d.longitude}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1 text-accent hover:underline font-medium"
+                        >
+                          View Map <ExternalLink className="w-3 h-3" />
+                        </a>
+                      </div>
+                    )}
+
+                    {d.notes && (
+                      <div className="rounded-lg border border-line bg-bone/40 p-3 text-xs text-ink-2">
+                        <div className="text-[10px] uppercase tracking-wider text-muted mb-1">Shift Notes</div>
+                        {d.notes}
+                      </div>
+                    )}
+                  </>
+                );
+              })()}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

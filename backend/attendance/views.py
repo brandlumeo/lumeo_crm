@@ -1462,26 +1462,72 @@ class AttendanceMatrixView(APIView):
         start_date = date(year, month, 1)
         end_date = date(year, month, num_days)
 
-        users = User.objects.filter(company=company, is_active=True).exclude(role=User.Role.CUSTOMER).prefetch_related(
-            Prefetch(
-                'time_logs',
-                queryset=TimeLog.objects.filter(
-                    clock_in__date__gte=start_date,
-                    clock_in__date__lte=end_date
-                ).order_by('-clock_in'),
-                to_attr='month_logs'
-            ),
-            Prefetch(
-                'leaves',
-                queryset=LeaveRequest.objects.filter(
-                    status=LeaveRequest.Status.APPROVED,
-                    start_date__lte=end_date,
-                    end_date__gte=start_date
+        users = list(
+            User.objects.filter(company=company, is_active=True)
+            .exclude(role=User.Role.CUSTOMER)
+            .prefetch_related(
+                Prefetch(
+                    'time_logs',
+                    queryset=TimeLog.objects.filter(
+                        clock_in__date__gte=start_date,
+                        clock_in__date__lte=end_date
+                    ).order_by('-clock_in'),
+                    to_attr='month_logs'
                 ),
-                to_attr='month_leaves'
+                Prefetch(
+                    'leaves',
+                    queryset=LeaveRequest.objects.filter(
+                        status=LeaveRequest.Status.APPROVED,
+                        start_date__lte=end_date,
+                        end_date__gte=start_date
+                    ),
+                    to_attr='month_leaves'
+                )
             )
         )
-        
+
+        # Compute today's live clock-in breakdown across all active staff (independent of viewed month)
+        today_logs_qs = (
+            TimeLog.objects.filter(
+                company=company,
+                user_id__in=[u.id for u in users],
+                clock_in__date__gte=today_local_date - timedelta(days=1),
+                clock_in__date__lte=today_local_date + timedelta(days=1),
+            )
+            .select_related("user")
+            .order_by("-clock_in")
+        )
+        today_by_user = {}
+        for log in today_logs_qs:
+            log_local = log.clock_in.astimezone(company_tz) if timezone.is_aware(log.clock_in) else log.clock_in
+            if log_local.date() == today_local_date and log.user_id not in today_by_user:
+                today_by_user[log.user_id] = (log, log_local)
+
+        today_counts = {"office": 0, "wfh": 0, "onsite": 0, "field": 0, "not_clocked_in": 0}
+        today_members = []
+        for u in users:
+            entry = today_by_user.get(u.id)
+            if entry:
+                tl_today, tl_today_local = entry
+                loc_key = tl_today.work_location if tl_today.work_location in today_counts else "office"
+                today_counts[loc_key] += 1
+                today_members.append({
+                    "id": u.id,
+                    "name": u.get_full_name() or u.username,
+                    "work_location": tl_today.work_location,
+                    "work_location_label": tl_today.get_work_location_display(),
+                    "clock_in_display": tl_today_local.strftime("%I:%M %p").lstrip("0"),
+                    "is_active_shift": tl_today.clock_out is None,
+                })
+            else:
+                today_counts["not_clocked_in"] += 1
+
+        today_summary = {
+            "date": today_local_date.isoformat(),
+            "counts": today_counts,
+            "members": today_members,
+        }
+
         holidays = Holiday.objects.filter(
             company=company,
             date__gte=start_date,
@@ -1497,6 +1543,7 @@ class AttendanceMatrixView(APIView):
         
         for user in users:
             user_days = {}
+            user_day_details = {}
             counts = {
                 "present": 0,
                 "absent": 0,
@@ -1505,6 +1552,12 @@ class AttendanceMatrixView(APIView):
                 "leave": 0,
                 "holiday": 0,
                 "day_off": 0,
+            }
+            location_counts = {
+                "office": 0,
+                "wfh": 0,
+                "onsite": 0,
+                "field": 0,
             }
             
             for day in range(1, num_days + 1):
@@ -1539,7 +1592,12 @@ class AttendanceMatrixView(APIView):
                     tl_local = tl.clock_in.astimezone(company_tz) if timezone.is_aware(tl.clock_in) else tl.clock_in
                     
                     if company.office_start_time:
-                        shift_start = datetime.datetime.combine(tl_local.date(), company.office_start_time)
+                        ost = (
+                            datetime.time.fromisoformat(company.office_start_time)
+                            if isinstance(company.office_start_time, str)
+                            else company.office_start_time
+                        )
+                        shift_start = datetime.datetime.combine(tl_local.date(), ost)
                         if timezone.is_naive(shift_start):
                             shift_start = timezone.make_aware(shift_start, company_tz)
                         cutoff_time = shift_start + timedelta(
@@ -1550,6 +1608,8 @@ class AttendanceMatrixView(APIView):
                         
                         # Half-day afternoon shift start (default 14:00 / 2:00 PM) and grace period (default 15 minutes)
                         hd_time = getattr(company, 'half_day_start_time', None) or datetime.time(14, 0, 0)
+                        if isinstance(hd_time, str):
+                            hd_time = datetime.time.fromisoformat(hd_time)
                         hd_grace = getattr(company, 'half_day_late_mark_after_minutes', None)
                         if hd_grace is None:
                             hd_grace = 15
@@ -1615,6 +1675,32 @@ class AttendanceMatrixView(APIView):
                 user_days[str(day)] = status
                 if status in counts:
                     counts[status] += 1
+
+                if tl:
+                    loc_key = tl.work_location if tl.work_location in location_counts else "office"
+                    location_counts[loc_key] += 1
+                    tl_local = tl.clock_in.astimezone(company_tz) if timezone.is_aware(tl.clock_in) else tl.clock_in
+                    co_local = (
+                        tl.clock_out.astimezone(company_tz)
+                        if tl.clock_out and timezone.is_aware(tl.clock_out)
+                        else tl.clock_out
+                    )
+                    user_day_details[str(day)] = {
+                        "id": str(tl.id),
+                        "date": current_date.isoformat(),
+                        "work_location": tl.work_location,
+                        "work_location_label": tl.get_work_location_display(),
+                        "clock_in": tl_local.isoformat(),
+                        "clock_in_display": tl_local.strftime("%I:%M %p").lstrip("0"),
+                        "clock_out": co_local.isoformat() if co_local else None,
+                        "clock_out_display": co_local.strftime("%I:%M %p").lstrip("0") if co_local else None,
+                        "is_active_shift": tl.clock_out is None,
+                        "shift_status": status,
+                        "ip_address": tl.ip_address,
+                        "latitude": float(tl.latitude) if tl.latitude is not None else None,
+                        "longitude": float(tl.longitude) if tl.longitude is not None else None,
+                        "notes": tl.notes or "",
+                    }
                 
             matrix.append({
                 "id": user.id,
@@ -1622,7 +1708,9 @@ class AttendanceMatrixView(APIView):
                 "role": user.role,
                 "designation": user.designation,
                 "days": user_days,
-                "counts": counts
+                "day_details": user_day_details,
+                "counts": counts,
+                "location_counts": location_counts,
             })
             
         is_export = request.GET.get("export") == "csv"
@@ -1639,20 +1727,34 @@ class AttendanceMatrixView(APIView):
             writer = csv.writer(response)
             
             # Header
-            header = ["Employee", "Role"] + [str(d) for d in range(1, num_days + 1)] + ["Total Present", "Total Absent", "Total Half Day", "Total Late", "Total Leave"]
+            header = (
+                ["Employee", "Role"]
+                + [str(d) for d in range(1, num_days + 1)]
+                + ["Total Present", "Total Absent", "Total Half Day", "Total Late", "Total Leave", "Office", "WFH", "On-Site", "Field"]
+            )
             writer.writerow(header)
             
             # Rows
             for row in matrix:
                 csv_row = [row["name"], row["role"]]
                 for d in range(1, num_days + 1):
-                    csv_row.append(row["days"][str(d)])
+                    day_key = str(d)
+                    cell_status = row["days"][day_key]
+                    detail = row.get("day_details", {}).get(day_key)
+                    if detail:
+                        csv_row.append(f"{cell_status} ({detail['work_location_label']})")
+                    else:
+                        csv_row.append(cell_status)
                 csv_row.extend([
                     row["counts"]["present"],
                     row["counts"]["absent"],
                     row["counts"]["half_day"],
                     row["counts"]["late"],
                     row["counts"]["leave"],
+                    row["location_counts"]["office"],
+                    row["location_counts"]["wfh"],
+                    row["location_counts"]["onsite"],
+                    row["location_counts"]["field"],
                 ])
                 writer.writerow(csv_row)
                 
@@ -1662,6 +1764,7 @@ class AttendanceMatrixView(APIView):
             "month": month,
             "year": year,
             "days_in_month": num_days,
+            "today_summary": today_summary,
             "matrix": matrix
         })
 

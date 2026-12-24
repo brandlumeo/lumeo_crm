@@ -842,3 +842,66 @@ class LeaveEditDeleteTests(APITestCase):
         res_admin_del = self.client.delete(url2)
         self.assertEqual(res_admin_del.status_code, status.HTTP_204_NO_CONTENT)
         self.assertFalse(LeaveRequest.objects.filter(pk=leave2.id).exists())
+
+
+class TeamAttendanceLocationMatrixTests(APITestCase):
+    def setUp(self):
+        self.company = Company.objects.create(name="Brandlumeo", slug="brandlumeo-loc", status="active")
+        self.admin = User.objects.create_user(
+            username="admin_loc",
+            email="admin_loc@example.com",
+            password="StrongPass123!",
+            first_name="Shamil",
+            company=self.company,
+            role="admin",
+        )
+        self.member = User.objects.create_user(
+            username="ahalya_loc",
+            email="ahalya_loc@example.com",
+            password="StrongPass123!",
+            first_name="Ahalya",
+            company=self.company,
+            role="employee",
+        )
+        self.client.force_authenticate(user=self.admin)
+
+    def test_matrix_and_csv_include_work_location_and_today_summary(self):
+        now = timezone.now()
+        TimeLog.objects.create(
+            user=self.member,
+            company=self.company,
+            clock_in=now,
+            work_location=TimeLog.WorkLocation.WFH,
+            ip_address="203.0.113.10",
+            latitude="11.258753",
+            longitude="75.780411",
+            notes="Working remotely today",
+        )
+        TimeLog.objects.create(
+            user=self.admin,
+            company=self.company,
+            clock_in=now,
+            work_location=TimeLog.WorkLocation.OFFICE,
+        )
+
+        url = reverse("attendance:matrix")
+        res = self.client.get(url, {"month": now.month, "year": now.year})
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+
+        today_counts = res.data["today_summary"]["counts"]
+        self.assertEqual(today_counts["wfh"], 1)
+        self.assertEqual(today_counts["office"], 1)
+
+        member_row = next(r for r in res.data["matrix"] if r["id"] == self.member.id)
+        self.assertEqual(member_row["location_counts"]["wfh"], 1)
+        detail = member_row["day_details"][str(now.day)]
+        self.assertEqual(detail["work_location"], "wfh")
+        self.assertEqual(detail["work_location_label"], "Work From Home")
+        self.assertEqual(detail["ip_address"], "203.0.113.10")
+        self.assertEqual(detail["notes"], "Working remotely today")
+
+        csv_res = self.client.get(url, {"month": now.month, "year": now.year, "export": "csv"})
+        self.assertEqual(csv_res.status_code, status.HTTP_200_OK)
+        csv_text = csv_res.content.decode("utf-8")
+        self.assertIn("Work From Home", csv_text)
+        self.assertIn(",Office,WFH,On-Site,Field", csv_text)
