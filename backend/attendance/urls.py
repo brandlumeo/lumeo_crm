@@ -12,6 +12,7 @@ urlpatterns = [
     path("history/", views.PersonalHistoryView.as_view(), name="history"),
     path("matrix/", views.AttendanceMatrixView.as_view(), name="matrix"),
     path("leaves/", views.LeaveRequestListCreateView.as_view(), name="leave_list_create"),
+    path("leaves/<uuid:pk>/", views.LeaveDetailView.as_view(), name="leave_detail"),
     path("leaves/<uuid:pk>/approve/", views.LeaveApprovalView.as_view(), name="leave_approve"),
     path("expenses/", views.ExpenseClaimListCreateView.as_view(), name="expense_list_create"),
     path("expenses/<uuid:pk>/", views.ExpenseClaimDetailView.as_view(), name="expense_detail"),

@@ -765,3 +765,80 @@ class AttendanceAPITests(APITestCase):
         self.assertEqual(len(res.data["sent_recipients"]), 2)
         self.assertEqual(len(mail.outbox), 2)
         self.assertIn("October 2026 Payroll", mail.outbox[0].subject)
+
+
+class LeaveEditDeleteTests(APITestCase):
+    def setUp(self):
+        self.company = Company.objects.create(name="Brandlumeo", slug="brandlumeo-test", status="active")
+        self.staff = User.objects.create_user(
+            username="shaheema",
+            email="shaheema@example.com",
+            password="StrongPass123!",
+            company=self.company,
+            role="employee",
+        )
+        self.admin = User.objects.create_user(
+            username="admin",
+            email="admin@example.com",
+            password="StrongPass123!",
+            company=self.company,
+            role="admin",
+        )
+        self.leave = LeaveRequest.objects.create(
+            user=self.staff,
+            company=self.company,
+            leave_type=LeaveRequest.LeaveType.ANNUAL,
+            start_date="2026-12-23",
+            end_date="2026-12-23",
+            reason="Headache",
+        )
+
+    def test_edit_pending_leave_type_and_block_once_approved(self):
+        self.client.force_authenticate(user=self.admin)
+        url = reverse("attendance:leave_detail", args=[self.leave.id])
+
+        # Pending leave type can be edited
+        res = self.client.patch(url, {"leave_type": "sick"}, format="json")
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        self.assertEqual(res.data["leave_type"], "sick")
+
+        # Approve it
+        approve_url = reverse("attendance:leave_approve", args=[self.leave.id])
+        app_res = self.client.patch(approve_url, {"status": "approved", "pay_status": "paid"}, format="json")
+        self.assertEqual(app_res.status_code, status.HTTP_200_OK)
+
+        # Editing after approval must be blocked for everyone (even admin)
+        edit_after = self.client.patch(url, {"leave_type": "casual"}, format="json")
+        self.assertEqual(edit_after.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_staff_cannot_delete_approved_leave_but_owner_admin_can(self):
+        url = reverse("attendance:leave_detail", args=[self.leave.id])
+
+        # Staff can delete own pending leave
+        self.client.force_authenticate(user=self.staff)
+        res_del_pending = self.client.delete(url)
+        self.assertEqual(res_del_pending.status_code, status.HTTP_204_NO_CONTENT)
+
+        # Recreate and approve
+        leave2 = LeaveRequest.objects.create(
+            user=self.staff,
+            company=self.company,
+            leave_type=LeaveRequest.LeaveType.ANNUAL,
+            start_date="2026-12-23",
+            end_date="2026-12-23",
+            reason="Headache",
+            status=LeaveRequest.Status.APPROVED,
+            approved_by=self.admin,
+        )
+        url2 = reverse("attendance:leave_detail", args=[leave2.id])
+
+        # Staff blocked from deleting approved leave
+        res_staff_del = self.client.delete(url2)
+        self.assertEqual(res_staff_del.status_code, status.HTTP_403_FORBIDDEN)
+        self.assertTrue(LeaveRequest.objects.filter(pk=leave2.id).exists())
+
+        # Admin/Owner CAN delete mistakenly approved leave
+        self.client.force_authenticate(user=self.admin)
+        res_admin_del = self.client.delete(url2)
+        self.assertEqual(res_admin_del.status_code, status.HTTP_204_NO_CONTENT)
+        self.assertFalse(LeaveRequest.objects.filter(pk=leave2.id).exists())

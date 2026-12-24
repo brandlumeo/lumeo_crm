@@ -1453,6 +1453,37 @@ export async function reviewLeave(id: string, payload: {
   return data;
 }
 
+export async function updateLeave(
+  id: string,
+  payload: {
+    leave_type?: "annual" | "paid" | "sick" | "casual" | "half_day" | "unpaid";
+    start_date?: string;
+    end_date?: string;
+    reason?: string;
+    attachment?: File | null;
+  }
+) {
+  if (payload.attachment) {
+    const formData = new FormData();
+    if (payload.leave_type) formData.append("leave_type", payload.leave_type);
+    if (payload.start_date) formData.append("start_date", payload.start_date);
+    if (payload.end_date) formData.append("end_date", payload.end_date);
+    if (payload.reason !== undefined) formData.append("reason", payload.reason);
+    formData.append("attachment", payload.attachment);
+    const { data } = await api.patch<LeaveRequest>(`${endpoints.attendanceLeaves}${id}/`, formData, {
+      headers: { "Content-Type": "multipart/form-data" },
+    });
+    return data;
+  }
+  const { attachment: _ignored, ...jsonPayload } = payload;
+  const { data } = await api.patch<LeaveRequest>(`${endpoints.attendanceLeaves}${id}/`, jsonPayload);
+  return data;
+}
+
+export async function deleteLeave(id: string) {
+  await api.delete(`${endpoints.attendanceLeaves}${id}/`);
+}
+
 export async function fetchExpenses(all?: boolean) {
   const { data } = await api.get<ExpenseClaim[]>(
     all ? `${endpoints.attendanceExpenses}?all=true` : endpoints.attendanceExpenses

@@ -585,6 +585,67 @@ class LeaveApprovalView(APIView):
         return Response(serializer.data, status=status.HTTP_200_OK)
 
 
+class LeaveDetailView(APIView):
+    """
+    PATCH / DELETE /api/v1/attendance/leaves/<uuid:pk>/
+    - Edit (PATCH): allowed only while status == pending (approved leaves are locked).
+    - Delete (DELETE): applicants can delete non-approved own leaves; owners/admins can delete any leave (including mistakenly approved ones).
+    """
+
+    permission_classes = [IsAuthenticated]
+    EDITABLE_FIELDS = {"leave_type", "start_date", "end_date", "reason", "attachment"}
+
+    def _get_leave(self, request, pk):
+        qs = LeaveRequest.objects.filter(pk=pk, company=request.user.company).select_related("user", "approved_by")
+        if not request.user.has_management_access:
+            qs = qs.filter(user=request.user)
+        return qs.first()
+
+    def patch(self, request, pk):
+        leave = self._get_leave(request, pk)
+        if leave is None:
+            return Response({"detail": "Leave request not found."}, status=status.HTTP_404_NOT_FOUND)
+
+        if leave.status == LeaveRequest.Status.APPROVED:
+            return Response(
+                {"detail": "Approved leave requests cannot be edited."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        if leave.status != LeaveRequest.Status.PENDING:
+            return Response(
+                {"detail": "Only pending leave requests can be edited."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        payload = {k: v for k, v in request.data.items() if k in self.EDITABLE_FIELDS}
+        serializer = LeaveRequestSerializer(leave, data=payload, partial=True)
+        if serializer.is_valid():
+            updated = serializer.save()
+            if "leave_type" in payload:
+                updated.pay_status = (
+                    LeaveRequest.PayStatus.UNPAID
+                    if updated.leave_type == LeaveRequest.LeaveType.UNPAID
+                    else LeaveRequest.PayStatus.PAID
+                )
+                updated.save(update_fields=["pay_status"])
+            return Response(LeaveRequestSerializer(updated).data, status=status.HTTP_200_OK)
+        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
+    def delete(self, request, pk):
+        leave = self._get_leave(request, pk)
+        if leave is None:
+            return Response({"detail": "Leave request not found."}, status=status.HTTP_404_NOT_FOUND)
+
+        if leave.status == LeaveRequest.Status.APPROVED and not request.user.has_management_access:
+            return Response(
+                {"detail": "Only owners or admins can delete an approved leave request."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
+        leave.delete()
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
 class ExpenseClaimListCreateView(APIView):
     """
     GET/POST /api/v1/attendance/expenses/

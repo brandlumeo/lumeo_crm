@@ -79,6 +79,8 @@ import {
   fetchLeaves,
   submitLeave,
   reviewLeave,
+  updateLeave,
+  deleteLeave,
   fetchExpenses,
   submitExpense,
   reviewExpense,
@@ -789,6 +791,38 @@ export function useApproveLeave() {
   return useMutation({
     mutationFn: ({ id, payload }: { id: string; payload: { status: "approved" | "rejected"; manager_notes?: string; pay_status?: "paid" | "unpaid" } }) =>
       reviewLeave(id, payload),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["attendance", "leaves"] });
+    },
+  });
+}
+
+export function useUpdateLeave() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      id,
+      payload,
+    }: {
+      id: string;
+      payload: {
+        leave_type?: "annual" | "paid" | "sick" | "casual" | "half_day" | "unpaid";
+        start_date?: string;
+        end_date?: string;
+        reason?: string;
+        attachment?: File | null;
+      };
+    }) => updateLeave(id, payload),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["attendance", "leaves"] });
+    },
+  });
+}
+
+export function useDeleteLeave() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => deleteLeave(id),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["attendance", "leaves"] });
     },

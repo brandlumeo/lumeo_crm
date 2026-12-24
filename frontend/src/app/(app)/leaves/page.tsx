@@ -24,11 +24,15 @@ import {
   HeartPulse,
   Coffee,
   HelpCircle,
+  Pencil,
+  Trash2,
 } from "lucide-react";
 import {
   useLeaves,
   useSubmitLeave,
   useApproveLeave,
+  useUpdateLeave,
+  useDeleteLeave,
   useCurrentUser,
 } from "@/lib/queries";
 import { cn, getMediaUrl } from "@/lib/utils";
@@ -92,10 +96,13 @@ export default function LeavesPage() {
 
   const submitLeaveMutation = useSubmitLeave();
   const approveLeaveMutation = useApproveLeave();
+  const updateLeaveMutation = useUpdateLeave();
+  const deleteLeaveMutation = useDeleteLeave();
 
   // Active view tab: for managers, default to "all" (All Team Leaves), for regular staff "my"
   const [activeTab, setActiveTab] = useState<"all" | "my">("all");
   const [showApplyModal, setShowApplyModal] = useState(false);
+  const [editingLeave, setEditingLeave] = useState<LeaveRequest | null>(null);
 
   // Filters
   const [searchQuery, setSearchQuery] = useState("");
@@ -155,6 +162,40 @@ export default function LeavesPage() {
     return { pending, approved, sick, unpaid, total: source.length };
   }, [isManager, companyLeaves, myLeaves]);
 
+  const openCreateModal = () => {
+    setEditingLeave(null);
+    setLeaveType("annual");
+    setStartDate("");
+    setEndDate("");
+    setLeaveReason("");
+    setAttachment(null);
+    setShowApplyModal(true);
+  };
+
+  const openEditModal = (leave: LeaveRequest) => {
+    if (leave.status !== "pending") return;
+    setEditingLeave(leave);
+    setLeaveType((leave.leave_type === "paid" ? "annual" : leave.leave_type) as any);
+    setStartDate(leave.start_date);
+    setEndDate(leave.end_date);
+    setLeaveReason(leave.reason || "");
+    setAttachment(null);
+    setShowApplyModal(true);
+  };
+
+  const handleDeleteLeave = (leave: LeaveRequest) => {
+    const promptMsg =
+      leave.status === "approved"
+        ? `Delete this approved ${getLeaveTypeDisplay(leave.leave_type)} request for ${leave.user_full_name || "this staff member"}? This cannot be undone.`
+        : `Delete this leave request (${leave.start_date})?`;
+    if (!confirm(promptMsg)) return;
+
+    deleteLeaveMutation.mutate(leave.id, {
+      onSuccess: () => toast.success("Leave request deleted."),
+      onError: (err: any) => toast.error(err.response?.data?.detail ?? "Failed to delete leave request."),
+    });
+  };
+
   // Submit Handler
   const handleLeaveSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -164,6 +205,36 @@ export default function LeavesPage() {
     }
     if (new Date(endDate) < new Date(startDate)) {
       toast.error("End date cannot be earlier than start date.");
+      return;
+    }
+
+    if (editingLeave) {
+      updateLeaveMutation.mutate(
+        {
+          id: editingLeave.id,
+          payload: {
+            leave_type: leaveType,
+            start_date: startDate,
+            end_date: endDate,
+            reason: leaveReason.trim(),
+            attachment,
+          },
+        },
+        {
+          onSuccess: () => {
+            toast.success("Leave request updated.");
+            setEditingLeave(null);
+            setLeaveReason("");
+            setStartDate("");
+            setEndDate("");
+            setAttachment(null);
+            setShowApplyModal(false);
+          },
+          onError: (err: any) => {
+            toast.error(err.response?.data?.detail ?? "Failed to update leave request.");
+          },
+        }
+      );
       return;
     }
 
@@ -246,7 +317,7 @@ export default function LeavesPage() {
         </div>
 
         <button
-          onClick={() => setShowApplyModal(true)}
+          onClick={openCreateModal}
           className="btn btn-primary self-start md:self-auto h-11 px-5 rounded-lg shadow-sm font-medium flex items-center gap-2 bg-ink text-paper hover:bg-ink/90 transition-all cursor-pointer"
         >
           <Plus className="w-4 h-4" />
@@ -435,7 +506,7 @@ export default function LeavesPage() {
               </p>
             </div>
             <button
-              onClick={() => setShowApplyModal(true)}
+              onClick={openCreateModal}
               className="btn btn-outline text-xs mt-2 font-medium"
             >
               Apply for Leave
@@ -549,98 +620,134 @@ export default function LeavesPage() {
                     </div>
                   </div>
 
-                  {/* Right Column: Status Badge or Review Controls */}
-                  <div className="flex flex-col sm:flex-row items-start sm:items-center gap-3 shrink-0 self-end lg:self-center">
-                    {/* If Pending and User is Manager in "All Team Leaves" tab: show quick review desk */}
-                    {isPending && isManager && activeTab === "all" ? (
-                      <div className="flex flex-col sm:flex-row items-start sm:items-center gap-2.5 bg-paper p-2.5 rounded-lg border border-line shadow-xs">
-                        {/* Segmented Paid / Unpaid */}
-                        <div className="flex items-center bg-bone p-0.5 rounded-md border border-line text-xs font-medium">
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setPayDecisions((prev) => ({ ...prev, [leave.id]: "paid" }))
-                            }
-                            className={cn(
-                              "px-2.5 py-1 rounded transition-all cursor-pointer font-semibold",
-                              currentDecision === "paid"
-                                ? "bg-emerald-700 text-white shadow-xs"
-                                : "text-muted hover:text-ink"
+                  {/* Right Column: Status Badge or Review Controls + Edit/Delete */}
+                  {(() => {
+                    const isOwnLeave = leave.user === user?.id;
+                    const canEdit = isPending && (isManager || isOwnLeave);
+                    const canDelete = isManager || (isOwnLeave && leave.status !== "approved");
+
+                    return (
+                      <div className="flex flex-wrap items-center gap-2.5 shrink-0 self-end lg:self-center">
+                        {/* If Pending and User is Manager in "All Team Leaves" tab: show quick review desk */}
+                        {isPending && isManager && activeTab === "all" ? (
+                          <div className="flex flex-wrap items-center gap-2 bg-paper p-2.5 rounded-lg border border-line shadow-xs">
+                            {/* Segmented Paid / Unpaid */}
+                            <div className="flex items-center bg-bone p-0.5 rounded-md border border-line text-xs font-medium">
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setPayDecisions((prev) => ({ ...prev, [leave.id]: "paid" }))
+                                }
+                                className={cn(
+                                  "px-2.5 py-1 rounded transition-all cursor-pointer font-semibold",
+                                  currentDecision === "paid"
+                                    ? "bg-emerald-700 text-white shadow-xs"
+                                    : "text-muted hover:text-ink"
+                                )}
+                              >
+                                Paid
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setPayDecisions((prev) => ({ ...prev, [leave.id]: "unpaid" }))
+                                }
+                                className={cn(
+                                  "px-2.5 py-1 rounded transition-all cursor-pointer font-semibold",
+                                  currentDecision === "unpaid"
+                                    ? "bg-amber-600 text-white shadow-xs"
+                                    : "text-muted hover:text-ink"
+                                )}
+                              >
+                                Unpaid (LOP)
+                              </button>
+                            </div>
+
+                            {/* Note Input */}
+                            <input
+                              type="text"
+                              placeholder="Review note..."
+                              value={managerNotes[leave.id] || ""}
+                              onChange={(e) =>
+                                setManagerNotes({
+                                  ...managerNotes,
+                                  [leave.id]: e.target.value,
+                                })
+                              }
+                              className="input h-8 text-xs w-36 bg-bone-2 border-line"
+                            />
+
+                            {/* Approve Button */}
+                            <button
+                              onClick={() => handleReviewLeave(leave.id, "approved", defaultPay)}
+                              disabled={approveLeaveMutation.isPending}
+                              className="btn h-8 px-3 text-xs font-semibold bg-emerald-700 hover:bg-emerald-800 text-white rounded cursor-pointer transition-all shadow-xs"
+                            >
+                              Approve
+                            </button>
+
+                            {/* Reject Button */}
+                            <button
+                              onClick={() => handleReviewLeave(leave.id, "rejected", defaultPay)}
+                              disabled={approveLeaveMutation.isPending}
+                              className="btn h-8 px-3 text-xs font-semibold bg-rose-700 hover:bg-rose-800 text-white rounded cursor-pointer transition-all shadow-xs"
+                            >
+                              Reject
+                            </button>
+                          </div>
+                        ) : (
+                          /* Status Pill */
+                          <div className="flex items-center gap-2">
+                            <span
+                              className={cn(
+                                "flex items-center gap-1.5 text-[12px] font-semibold px-3 py-1 rounded-full border shadow-2xs",
+                                leave.status === "approved"
+                                  ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                                  : leave.status === "rejected"
+                                  ? "bg-rose-50 text-rose-700 border-rose-200"
+                                  : "bg-amber-50 text-amber-700 border-amber-200"
+                              )}
+                            >
+                              {leave.status === "approved" && (
+                                <CheckCircle2 className="w-3.5 h-3.5" />
+                              )}
+                              {leave.status === "rejected" && <XCircle className="w-3.5 h-3.5" />}
+                              {leave.status === "pending" && <Clock className="w-3.5 h-3.5" />}
+                              <span className="capitalize">{leave.status}</span>
+                            </span>
+                          </div>
+                        )}
+
+                        {(canEdit || canDelete) && (
+                          <div className="flex items-center gap-1.5">
+                            {canEdit && (
+                              <button
+                                type="button"
+                                onClick={() => openEditModal(leave)}
+                                title="Edit leave request"
+                                className="h-8 px-2.5 rounded-lg border border-line bg-paper text-ink-2 hover:text-ink hover:bg-bone inline-flex items-center gap-1 text-xs font-medium transition-colors cursor-pointer"
+                              >
+                                <Pencil className="w-3.5 h-3.5" />
+                                <span className="hidden sm:inline">Edit</span>
+                              </button>
                             )}
-                          >
-                            Paid
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setPayDecisions((prev) => ({ ...prev, [leave.id]: "unpaid" }))
-                            }
-                            className={cn(
-                              "px-2.5 py-1 rounded transition-all cursor-pointer font-semibold",
-                              currentDecision === "unpaid"
-                                ? "bg-amber-600 text-white shadow-xs"
-                                : "text-muted hover:text-ink"
+                            {canDelete && (
+                              <button
+                                type="button"
+                                onClick={() => handleDeleteLeave(leave)}
+                                disabled={deleteLeaveMutation.isPending}
+                                title={leave.status === "approved" ? "Delete approved leave (Owner/Admin)" : "Delete leave request"}
+                                className="h-8 px-2.5 rounded-lg border border-line bg-paper text-rose-600 hover:bg-rose-50 inline-flex items-center gap-1 text-xs font-medium transition-colors cursor-pointer disabled:opacity-50"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                                <span className="hidden sm:inline">Delete</span>
+                              </button>
                             )}
-                          >
-                            Unpaid (LOP)
-                          </button>
-                        </div>
-
-                        {/* Note Input */}
-                        <input
-                          type="text"
-                          placeholder="Review note..."
-                          value={managerNotes[leave.id] || ""}
-                          onChange={(e) =>
-                            setManagerNotes({
-                              ...managerNotes,
-                              [leave.id]: e.target.value,
-                            })
-                          }
-                          className="input h-8 text-xs w-36 bg-bone-2 border-line"
-                        />
-
-                        {/* Approve Button */}
-                        <button
-                          onClick={() => handleReviewLeave(leave.id, "approved", defaultPay)}
-                          disabled={approveLeaveMutation.isPending}
-                          className="btn h-8 px-3 text-xs font-semibold bg-emerald-700 hover:bg-emerald-800 text-white rounded cursor-pointer transition-all shadow-xs"
-                        >
-                          Approve
-                        </button>
-
-                        {/* Reject Button */}
-                        <button
-                          onClick={() => handleReviewLeave(leave.id, "rejected", defaultPay)}
-                          disabled={approveLeaveMutation.isPending}
-                          className="btn h-8 px-3 text-xs font-semibold bg-rose-700 hover:bg-rose-800 text-white rounded cursor-pointer transition-all shadow-xs"
-                        >
-                          Reject
-                        </button>
+                          </div>
+                        )}
                       </div>
-                    ) : (
-                      /* Status Pill */
-                      <div className="flex items-center gap-2">
-                        <span
-                          className={cn(
-                            "flex items-center gap-1.5 text-[12px] font-semibold px-3 py-1 rounded-full border shadow-2xs",
-                            leave.status === "approved"
-                              ? "bg-emerald-50 text-emerald-700 border-emerald-200"
-                              : leave.status === "rejected"
-                              ? "bg-rose-50 text-rose-700 border-rose-200"
-                              : "bg-amber-50 text-amber-700 border-amber-200"
-                          )}
-                        >
-                          {leave.status === "approved" && (
-                            <CheckCircle2 className="w-3.5 h-3.5" />
-                          )}
-                          {leave.status === "rejected" && <XCircle className="w-3.5 h-3.5" />}
-                          {leave.status === "pending" && <Clock className="w-3.5 h-3.5" />}
-                          <span className="capitalize">{leave.status}</span>
-                        </span>
-                      </div>
-                    )}
-                  </div>
+                    );
+                  })()}
                 </div>
               );
             })}
@@ -663,15 +770,20 @@ export default function LeavesPage() {
                 </div>
                 <div>
                   <h2 className="font-serif text-[20px] font-medium text-ink">
-                    Apply for Absence / Leave
+                    {editingLeave ? "Edit Leave Request" : "Apply for Absence / Leave"}
                   </h2>
                   <p className="text-xs text-muted mt-0.5">
-                    Submit your leave request for management approval.
+                    {editingLeave
+                      ? `Update details for ${editingLeave.user_full_name || "this request"} before approval.`
+                      : "Submit your leave request for management approval."}
                   </p>
                 </div>
               </div>
               <button
-                onClick={() => setShowApplyModal(false)}
+                onClick={() => {
+                  setShowApplyModal(false);
+                  setEditingLeave(null);
+                }}
                 className="w-8 h-8 rounded-lg text-muted hover:text-ink hover:bg-bone flex items-center justify-center transition-colors cursor-pointer"
               >
                 <X className="w-5 h-5" />
@@ -776,17 +888,26 @@ export default function LeavesPage() {
               <div className="flex items-center justify-end gap-3 pt-4 border-t border-line mt-2">
                 <button
                   type="button"
-                  onClick={() => setShowApplyModal(false)}
+                  onClick={() => {
+                    setShowApplyModal(false);
+                    setEditingLeave(null);
+                  }}
                   className="btn btn-outline text-xs px-4 h-9"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  disabled={submitLeaveMutation.isPending}
+                  disabled={submitLeaveMutation.isPending || updateLeaveMutation.isPending}
                   className="btn btn-primary text-xs px-5 h-9 bg-ink text-paper hover:bg-ink/90 flex items-center gap-2 cursor-pointer"
                 >
-                  {submitLeaveMutation.isPending ? "Submitting..." : "Submit Application"}
+                  {editingLeave
+                    ? updateLeaveMutation.isPending
+                      ? "Saving..."
+                      : "Save Changes"
+                    : submitLeaveMutation.isPending
+                    ? "Submitting..."
+                    : "Submit Application"}
                 </button>
               </div>
             </form>
