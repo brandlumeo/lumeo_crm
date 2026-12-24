@@ -2188,6 +2188,8 @@ class EmailSendView(APIView):
         deal_id = request.data.get("deal_id")
         project_id = request.data.get("project_id")
         to_email = request.data.get("to_email", "").strip()
+        raw_use_letterhead = request.data.get("use_letterhead", None)
+        use_letterhead = None if raw_use_letterhead is None else bool(raw_use_letterhead)
 
         if not subject:
             return Response({"error": "Subject is required."}, status=400)
@@ -2218,6 +2220,8 @@ class EmailSendView(APIView):
                 project=project,
                 to_email=to_email,
                 actor_user=request.user,
+                use_letterhead=use_letterhead,
+                base_url=request.build_absolute_uri("/").rstrip("/"),
             )
         except Exception as e:
             return Response({"error": f"Failed to send email: {str(e)}"}, status=400)

@@ -3,8 +3,35 @@ from django.db import models
 
 from .models import Company, Unit, PaymentMethod, InvoiceSettings
 
+def _resolve_media_url(stored_url, request=None):
+    """Return an absolute URL for stored media paths while keeping CDN/external URLs intact."""
+    if not stored_url:
+        return None
+    if stored_url.startswith(("http://", "https://")):
+        return stored_url
+    if request is not None:
+        return request.build_absolute_uri(stored_url)
+    return stored_url
+
+
+def _normalize_media_url(url):
+    """Normalize local /media/ URLs to relative paths while preserving external URLs and data URIs."""
+    if not url:
+        return url
+    if url.startswith("data:"):
+        return url
+    if url.startswith(("http://", "https://")):
+        from urllib.parse import urlparse
+        parsed = urlparse(url)
+        if parsed.path.startswith("/media/"):
+            return parsed.path
+        return url
+    return url
+
+
 class CompanySerializer(serializers.ModelSerializer):
     is_trial_active = serializers.BooleanField(read_only=True)
+    effective_letterhead_logo = serializers.SerializerMethodField()
 
     class Meta:
         model = Company
@@ -134,8 +161,32 @@ class CompanySerializer(serializers.ModelSerializer):
             "module_events_enabled",
             "module_notice_board_enabled",
             "custom_links",
+            "email_letterhead_enabled",
+            "email_letterhead_mode",
+            "email_letterhead_logo",
+            "effective_letterhead_logo",
+            "email_letterhead_accent_color",
+            "email_letterhead_tagline",
+            "email_letterhead_signature",
+            "email_letterhead_footer",
         )
-        read_only_fields = ("id", "slug", "status", "trial_ends_at", "is_trial_active", "created_at")
+        read_only_fields = ("id", "slug", "status", "trial_ends_at", "is_trial_active", "created_at", "effective_letterhead_logo")
+
+    def get_effective_letterhead_logo(self, obj):
+        request = self.context.get("request")
+        raw_logo = getattr(obj, "email_letterhead_logo", "") or ""
+        if not raw_logo:
+            try:
+                raw_logo = obj.invoice_settings.invoice_logo or ""
+            except Exception:
+                raw_logo = ""
+        return _resolve_media_url(raw_logo, request) if raw_logo else None
+
+    def to_internal_value(self, data):
+        ret = super().to_internal_value(data)
+        if "email_letterhead_logo" in ret and ret["email_letterhead_logo"]:
+            ret["email_letterhead_logo"] = _normalize_media_url(ret["email_letterhead_logo"])
+        return ret
 
     def to_representation(self, instance):
         ret = super().to_representation(instance)
@@ -161,6 +212,10 @@ class CompanySerializer(serializers.ModelSerializer):
                 r["members"] = users.filter(role=role_id).count()
 
         ret["roles"] = roles_data
+        if ret.get("email_letterhead_logo"):
+            ret["email_letterhead_logo"] = _resolve_media_url(
+                ret["email_letterhead_logo"], self.context.get("request")
+            ) or ""
 
         # Security: mask secret keys if they exist
         if ret.get("stripe_secret_key"):
@@ -210,50 +265,10 @@ class InvoiceSettingsSerializer(serializers.ModelSerializer):
         read_only_fields = ('company',)
 
     def _get_absolute_url(self, stored_url):
-        """Return the correct public URL for a stored logo/signature value.
-
-        - If the stored value is already an absolute http/https URL (e.g. an S3 URL),
-          return it unchanged — calling build_absolute_uri on it would prepend the
-          backend domain a second time and break the link.
-        - If it looks like a legacy relative /media/... path, prefix it with the
-          backend origin so the browser can fetch it.
-        - Otherwise return as-is.
-        """
-        if not stored_url:
-            return None
-        if stored_url.startswith(('http://', 'https://')):
-            # Already a fully-qualified URL (S3, Supabase, CDN, etc.) — don't touch it.
-            return stored_url
-        # Legacy relative path — build a full URL from the current request.
-        request = self.context.get('request')
-        if request is not None:
-            return request.build_absolute_uri(stored_url)
-        return stored_url
+        return _resolve_media_url(stored_url, self.context.get('request'))
 
     def _normalize_url(self, url):
-        """Normalise a URL before saving it to the database.
-
-        - External http/https URLs (S3, Supabase, etc.) are stored exactly as provided.
-        - data: URIs (base64 inline images) are stored as-is.
-        - Legacy absolute URLs pointing to our own /media/ path are stored as just
-          the relative path so they stay portable across domain changes.
-        - Anything else is stored unchanged.
-        """
-        if not url:
-            return url
-        if url.startswith('data:'):
-            return url
-        if url.startswith(('http://', 'https://')):
-            from urllib.parse import urlparse
-            parsed = urlparse(url)
-            # Only strip the origin for old-style /media/ paths on our own backend.
-            # External CDN / S3 URLs must be stored in full.
-            if parsed.path.startswith('/media/'):
-                return parsed.path
-            # External URL (S3, Supabase, etc.) — store as-is.
-            return url
-        # Relative path — store as-is.
-        return url
+        return _normalize_media_url(url)
 
     def to_internal_value(self, data):
         ret = super().to_internal_value(data)

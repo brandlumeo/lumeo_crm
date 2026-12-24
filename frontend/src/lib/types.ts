@@ -26,6 +26,14 @@ export interface CompanySummary {
   show_client_name?: boolean;
   hsn_sac_code_show?: boolean;
   invoice_language?: string;
+  email_letterhead_enabled?: boolean;
+  email_letterhead_mode?: "structured" | "banner";
+  email_letterhead_logo?: string | null;
+  effective_letterhead_logo?: string | null;
+  email_letterhead_accent_color?: string | null;
+  email_letterhead_tagline?: string | null;
+  email_letterhead_signature?: string | null;
+  email_letterhead_footer?: string | null;
 }
 
 export interface CompanyDetail extends CompanySummary {
@@ -965,7 +973,9 @@ export interface EmailSendInput {
   lead_id?: number;
   customer_id?: number;
   deal_id?: number;
+  project_id?: number;
   to_email?: string;
+  use_letterhead?: boolean;
 }
 
 export interface BreakLog {

@@ -816,3 +816,98 @@ def test_invoice_number_editing_and_uniqueness(setup_data):
     # Separate tenant can also use INV-CUSTOM-01 independently
     r_other = other_client.post("/api/v1/crm/invoices/", {"customer": cust2.id, "invoice_number": "INV-CUSTOM-01", "items": items}, format="json")
     assert r_other.status_code == 201, r_other.data
+
+
+@pytest.mark.django_db
+def test_email_letterpad_structured_banner_and_send(setup_data):
+    """Email letterpad wraps outgoing CRM emails in structured or banner layout and honors per-send toggle."""
+    from django.core import mail
+    from rest_framework.test import APIClient
+    from companies.models import InvoiceSettings
+    from crm.models import Customer
+
+    user = setup_data["user1"]
+    user.role = "owner"
+    user.first_name = "Shamil"
+    user.email = "shamil@example.com"
+    user.save()
+
+    company = setup_data["company1"]
+    company.company_email = "hello@brandlumeo.example"
+    company.city = "Kozhikode"
+    company.country = "India"
+    company.email_letterhead_enabled = True
+    company.email_letterhead_mode = "structured"
+    company.email_letterhead_accent_color = "#FF5B1F"
+    company.email_letterhead_tagline = "Brand & Growth Studio"
+    company.email_letterhead_signature = "Warm regards,\n{{user_name}}\n{{company_name}}"
+    company.save()
+
+    InvoiceSettings.objects.create(company=company, invoice_logo="https://cdn.example.com/logo.png")
+    cust = Customer.objects.create(company=company, name="Abhishek", email="abhishek@example.com")
+
+    client = APIClient()
+    client.force_authenticate(user=user)
+    mail.outbox.clear()
+
+    # 1. Default send with letterpad enabled (uses fallback invoice_logo, renders signature tags)
+    res = client.post(
+        "/api/v1/crm/emails/send/",
+        {
+            "customer_id": cust.id,
+            "to_email": "abhishek@example.com",
+            "subject": "Project Proposal",
+            "body": "Hi Abhishek,\nPlease review the attached proposal.",
+        },
+        format="json",
+    )
+    assert res.status_code == 200, res.data
+    assert len(mail.outbox) == 1
+    sent_html = mail.outbox[0].body
+    assert 'data-lumeo-letterpad="1"' in sent_html
+    assert "https://cdn.example.com/logo.png" in sent_html
+    assert "Brand &amp; Growth Studio" in sent_html
+    assert "Warm regards,<br />Shamil" in sent_html
+    assert "Kozhikode, India" in sent_html
+
+    # 2. Switch to banner mode with custom banner URL & verify explicit opt-out works
+    company.email_letterhead_mode = "banner"
+    company.email_letterhead_logo = "https://cdn.example.com/letterpad-banner.png"
+    company.save()
+    mail.outbox.clear()
+
+    res_banner = client.post(
+        "/api/v1/crm/emails/send/",
+        {
+            "customer_id": cust.id,
+            "to_email": "abhishek@example.com",
+            "subject": "Banner Mail",
+            "body": "<p>Checking banner mode.</p>",
+        },
+        format="json",
+    )
+    assert res_banner.status_code == 200
+    assert "https://cdn.example.com/letterpad-banner.png" in mail.outbox[0].body
+
+    # Explicit opt-out skips letterpad wrapper
+    mail.outbox.clear()
+    res_plain = client.post(
+        "/api/v1/crm/emails/send/",
+        {
+            "customer_id": cust.id,
+            "to_email": "abhishek@example.com",
+            "subject": "No Wrapper",
+            "body": "<p>Plain internal note.</p>",
+            "use_letterhead": False,
+        },
+        format="json",
+    )
+    assert res_plain.status_code == 200
+    assert 'data-lumeo-letterpad="1"' not in mail.outbox[0].body
+
+    # Test letterpad endpoint works
+    mail.outbox.clear()
+    res_test = client.post("/api/v1/companies/current/test-letterpad/", {}, format="json")
+    assert res_test.status_code == 200
+    assert len(mail.outbox) == 1
+    assert "https://cdn.example.com/letterpad-banner.png" in mail.outbox[0].body

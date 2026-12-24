@@ -1328,6 +1328,13 @@ export async function sendEmail(payload: EmailSendInput) {
   return data;
 }
 
+export async function sendTestLetterpad(toEmail?: string) {
+  const { data } = await api.post<{ detail: string }>(`${endpoints.currentCompany}test-letterpad/`, {
+    to_email: toEmail || undefined,
+  });
+  return data;
+}
+
 /** Request a password reset link — always resolves (never leaks whether email exists) */
 export async function requestPasswordReset(email: string): Promise<{ detail: string }> {
   const { data } = await api.post<{ detail: string }>(endpoints.passwordResetRequest, { email });

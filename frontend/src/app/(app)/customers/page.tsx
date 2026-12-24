@@ -11,9 +11,10 @@ import { EmptyState } from "@/components/empty-state";
 import { SkeletonTable } from "@/components/skeleton-table";
 import { PageShell } from "@/components/page-shell";
 import { CustomFieldsFormInputs } from "@/components/custom-fields-form-inputs";
+import { SendEmailModal } from "@/components/send-email-modal";
 import { createCustomer, inviteCustomerToPortal, deleteCustomer } from "@/lib/api";
 import { useCustomerPage, useResetCustomerPassword } from "@/lib/queries";
-import type { CustomerInput } from "@/lib/types";
+import type { Customer, CustomerInput } from "@/lib/types";
 import { formatDateTime } from "@/lib/utils";
 
 const PAGE_SIZE = 20;
@@ -34,6 +35,7 @@ export default function CustomersPage() {
 
   const [mounted, setMounted] = useState(false);
   const [credentials, setCredentials] = useState<{email: string; password: string} | null>(null);
+  const [emailTarget, setEmailTarget] = useState<Customer | null>(null);
 
   useEffect(() => {
     setMounted(true);
@@ -163,7 +165,15 @@ export default function CustomersPage() {
                       <div className="text-[12px] text-muted mt-0.5 w-[180px] truncate" title={customer.email}>{customer.email}</div>
                       
                       <div className="absolute right-0 top-1/2 -translate-y-1/2 opacity-0 pointer-events-none group-hover/customer:opacity-100 group-hover/customer:pointer-events-auto flex items-center gap-1 z-10 bg-bone-2/95 backdrop-blur border border-line rounded shadow-sm p-1 transition-opacity">
-                        <button onClick={(e) => { e.stopPropagation(); window.location.href = `mailto:${customer.email}`; }} className="p-1 hover:bg-paper rounded text-muted hover:text-ink transition-colors" title="Email">
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setEmailTarget(customer);
+                          }}
+                          className="p-1 hover:bg-paper rounded text-muted hover:text-ink transition-colors"
+                          title="Send Email with Company Letterpad"
+                        >
                           <Mail className="w-3.5 h-3.5" />
                         </button>
                         {customer.phone && (
@@ -369,6 +379,15 @@ export default function CustomersPage() {
             </div>
           </div>
         </div>
+      )}
+      {emailTarget && (
+        <SendEmailModal
+          open={Boolean(emailTarget)}
+          onClose={() => setEmailTarget(null)}
+          recipientName={emailTarget.name}
+          recipientEmail={emailTarget.email}
+          customerId={emailTarget.id}
+        />
       )}
     </PageShell>
   );

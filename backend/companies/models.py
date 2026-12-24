@@ -412,7 +412,23 @@ class Company(models.Model):
     module_notice_board_enabled = models.BooleanField(default=True)
     
     custom_links = models.JSONField(default=list, blank=True)
-    
+
+    # Email Letterpad / Letterhead
+    email_letterhead_enabled = models.BooleanField(default=False)
+    email_letterhead_mode = models.CharField(
+        max_length=20,
+        default="structured",
+        choices=[
+            ("structured", "Structured Brand Header"),
+            ("banner", "Uploaded Banner Image"),
+        ],
+    )
+    email_letterhead_logo = models.CharField(max_length=1024, blank=True, default="")
+    email_letterhead_accent_color = models.CharField(max_length=20, blank=True, default="#1A1714")
+    email_letterhead_tagline = models.CharField(max_length=255, blank=True, default="")
+    email_letterhead_signature = models.TextField(blank=True, default="")
+    email_letterhead_footer = models.TextField(blank=True, default="")
+
     trial_ends_at = models.DateTimeField(null=True, blank=True, db_index=True)
     created_at = models.DateTimeField(auto_now_add=True, db_index=True)
     updated_at = models.DateTimeField(auto_now=True)

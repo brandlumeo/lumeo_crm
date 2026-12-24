@@ -9,6 +9,8 @@ import DOMPurify from "dompurify";
 
 import { createActivity, deleteActivity, updateActivity, fetchLead, fetchDeal, fetchCustomer, aiAssistantAction } from "@/lib/api";
 import { useActivities, useCurrentUser, useCurrentCompany, useEmailTemplates, useSendEmail, useEmailMessages } from "@/lib/queries";
+import { EmailLetterpadFrame } from "@/components/email-letterpad-preview";
+import Link from "next/link";
 import { AIExecutiveBrief } from "./ai-executive-brief";
 import { formatDateTime, getInitials, formatINR, toNumber } from "@/lib/utils";
 
@@ -78,6 +80,7 @@ export function ActivityTimeline({
   const [subject, setSubject] = useState("");
   const [toEmail, setToEmail] = useState("");
   const [selectedTemplateId, setSelectedTemplateId] = useState<string>("");
+  const [useLetterhead, setUseLetterhead] = useState<boolean>(true);
   const [isPreviewExpanded, setIsPreviewExpanded] = useState(false);
   const [previewMode, setPreviewMode] = useState<"live" | "code">("live");
   
@@ -88,7 +91,13 @@ export function ActivityTimeline({
   const [timelineSearch, setTimelineSearch] = useState("");
   const [activityToDelete, setActivityToDelete] = useState<number | null>(null);
 
-  // Sync toEmail with entity's email if available
+  // Sync toEmail & company letterpad default
+  useEffect(() => {
+    if (company?.email_letterhead_enabled !== undefined) {
+      setUseLetterhead(Boolean(company.email_letterhead_enabled));
+    }
+  }, [company?.email_letterhead_enabled]);
+
   useEffect(() => {
     if (activeTab === "email") {
       if (entityType === "lead" && lead?.email) {
@@ -222,6 +231,7 @@ export function ActivityTimeline({
         subject: subject.trim(),
         body: description.trim(),
         to_email: toEmail.trim(),
+        use_letterhead: useLetterhead,
       };
       if (entityType === "lead") payload.lead_id = entityId;
       else if (entityType === "customer") payload.customer_id = entityId;
@@ -369,6 +379,21 @@ export function ActivityTimeline({
                 />
               </div>
 
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-900 bg-slate-950/60 px-3 py-2 text-xs">
+                <label className="inline-flex items-center gap-2 text-slate-200 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={useLetterhead}
+                    onChange={(e) => setUseLetterhead(e.target.checked)}
+                    className="accent-accent"
+                  />
+                  <span>Preload Company Letterpad</span>
+                </label>
+                <Link href="/settings?tab=letterpad" className="text-[11px] text-accent hover:underline">
+                  Configure Letterpad
+                </Link>
+              </div>
+
               {/* Formatting Toolbar */}
               <div className="flex flex-wrap items-center justify-between gap-2 p-1.5 rounded-lg bg-slate-950 border border-slate-900">
                 <div className="flex items-center gap-1">
@@ -507,13 +532,29 @@ export function ActivityTimeline({
                       </div>
 
                       {previewMode === "live" ? (
-                        <div
-                          className="prose prose-invert max-w-none text-xs text-slate-300 leading-relaxed border border-dashed border-slate-900/60 p-3 rounded bg-slate-950/60 shadow-inner"
-                          // C6 fix: sanitize with DOMPurify before rendering — prevents XSS from template content
-                          dangerouslySetInnerHTML={{
-                            __html: sanitizeHtml(getParsedContent(description)),
-                          }}
-                        />
+                        useLetterhead ? (
+                          <EmailLetterpadFrame
+                            company={company}
+                            senderName={user?.first_name ? `${user.first_name} ${user.last_name || ""}`.trim() : user?.username}
+                            compact
+                          >
+                            <div
+                              className="prose max-w-none text-xs text-[#231F1B] leading-relaxed"
+                              // C6 fix: sanitize with DOMPurify before rendering — prevents XSS from template content
+                              dangerouslySetInnerHTML={{
+                                __html: sanitizeHtml(getParsedContent(description)),
+                              }}
+                            />
+                          </EmailLetterpadFrame>
+                        ) : (
+                          <div
+                            className="prose prose-invert max-w-none text-xs text-slate-300 leading-relaxed border border-dashed border-slate-900/60 p-3 rounded bg-slate-950/60 shadow-inner"
+                            // C6 fix: sanitize with DOMPurify before rendering — prevents XSS from template content
+                            dangerouslySetInnerHTML={{
+                              __html: sanitizeHtml(getParsedContent(description)),
+                            }}
+                          />
+                        )
                       ) : (
                         <pre className="p-3 bg-slate-950/80 rounded border border-slate-900 text-[11px] font-mono text-slate-400 overflow-x-auto whitespace-pre-wrap select-all">
                           {getParsedContent(description)}

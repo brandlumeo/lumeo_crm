@@ -5,7 +5,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { 
   UserCircle, Building2, Bell, Shield, Loader2, Layers, Zap, 
   CheckCircle, XCircle, Mail, Calendar, MapPin, MonitorSmartphone, 
-  CreditCard, DollarSign, FileSignature, Percent, 
+  CreditCard, DollarSign, FileSignature, FileText, Percent, 
   Ticket as TicketIcon, FolderOpen, Clock, CalendarDays, 
   ShieldCheck, Target, Timer, CheckSquare, Palette, Blocks, 
   Link, Receipt, Users, Search, FolderGit2,
@@ -17,6 +17,7 @@ import { updateProfile, updateCompany, updatePassword } from "@/lib/api";
 import { PageShell } from "@/components/page-shell";
 import { CustomFieldsSettings } from "@/components/custom-fields-settings";
 import { EmailSettings } from "@/components/email-settings";
+import { EmailLetterpadSettings } from "@/components/email-letterpad-settings";
 import { CalendarSettings } from "@/components/calendar-settings";
 import { HRSettings } from "@/components/hr-settings";
 import { EmptyState } from "@/components/empty-state";
@@ -74,6 +75,7 @@ const SETTINGS_TABS = [
   { id: "module", label: "Module Settings", icon: Blocks },
   { id: "workflows", label: "Workflows", icon: Zap },
   { id: "hr", label: "HR & Staff", icon: Users },
+  { id: "letterpad", label: "Email Letterpad", icon: FileText },
   { id: "email", label: "Email Integrations", icon: Mail },
   { id: "whatsapp", label: "WhatsApp Integration", icon: MessageSquare },
   { id: "meta_leads", label: "Meta & Facebook Leads", icon: Globe },
@@ -232,6 +234,7 @@ function SettingsPageContent() {
               </div>
             )}
             {activeTab === "hr" && <HRSettings />}
+            {activeTab === "letterpad" && <EmailLetterpadSettings />}
             {activeTab === "email" && <EmailSettings />}
             {activeTab === "whatsapp" && <WhatsappSettingsForm />}
             {activeTab === "meta_leads" && <MetaLeadsSettingsForm />}
@@ -240,7 +243,7 @@ function SettingsPageContent() {
             {activeTab === "billing" && <BillingSettings />}
             
             {/* Placeholder for unimplemented tabs */}
-            {!["company", "business_address", "app", "currency", "payment", "finance", "contract", "tax", "ticket", "project", "attendance", "leaves", "roles", "lead", "time_log", "task", "profile", "notifications", "security", "theme", "module", "custom_fields", "workflows", "hr", "email", "whatsapp", "meta_leads", "google_calendar", "custom_link", "billing"].includes(activeTab) && (
+            {!["company", "business_address", "app", "currency", "payment", "finance", "contract", "tax", "ticket", "project", "attendance", "leaves", "roles", "lead", "time_log", "task", "profile", "notifications", "security", "theme", "module", "custom_fields", "workflows", "hr", "letterpad", "email", "whatsapp", "meta_leads", "google_calendar", "custom_link", "billing"].includes(activeTab) && (
               <PlaceholderForm tabId={activeTab} />
             )}
           </div>

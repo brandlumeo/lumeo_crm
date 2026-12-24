@@ -21,7 +21,7 @@ class CurrentCompanyView(APIView):
                 status=status.HTTP_404_NOT_FOUND,
             )
 
-        serializer = CompanySerializer(company)
+        serializer = CompanySerializer(company, context={"request": request})
         return Response(serializer.data)
 
     def put(self, request):
@@ -55,11 +55,48 @@ class CurrentCompanyView(APIView):
                 status=status.HTTP_403_FORBIDDEN,
             )
 
-        serializer = CompanySerializer(company, data=request.data, partial=True)
+        serializer = CompanySerializer(company, data=request.data, partial=True, context={"request": request})
         if serializer.is_valid():
             serializer.save()
             return Response(serializer.data)
         return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
+
+class TestLetterpadView(APIView):
+    """POST /api/v1/companies/current/test-letterpad/ -> send a sample email wrapped with the company letterpad."""
+
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        company = getattr(request.user, "company", None)
+        if company is None:
+            return Response({"detail": "No company assigned."}, status=status.HTTP_404_NOT_FOUND)
+
+        to_email = (request.data.get("to_email") or request.user.email or "").strip()
+        if not to_email:
+            return Response({"detail": "Recipient email is required."}, status=status.HTTP_400_BAD_REQUEST)
+
+        from crm.emailing import send_crm_email
+
+        base_url = request.build_absolute_uri("/").rstrip("/")
+        try:
+            send_crm_email(
+                company=company,
+                subject_template=f"{company.name} — Email Letterpad Preview",
+                body_template=(
+                    "<p>Hello,</p>"
+                    f"<p>This is a live test email showing your configured <strong>{company.name}</strong> letterpad header, signature, and footer.</p>"
+                    "<p>Every CRM email you send with the letterpad enabled will appear wrapped in this layout automatically.</p>"
+                ),
+                to_email=to_email,
+                actor_user=request.user,
+                use_letterhead=True,
+                base_url=base_url,
+            )
+        except Exception as exc:
+            return Response({"detail": f"Failed to send test email: {exc}"}, status=status.HTTP_400_BAD_REQUEST)
+
+        return Response({"detail": f"Test letterpad email sent to {to_email}."})
 
 class InvoiceSettingsView(APIView):
     permission_classes = [IsAuthenticated]
